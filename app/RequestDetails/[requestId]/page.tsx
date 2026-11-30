@@ -203,6 +203,10 @@ const normalizeApiResponse = (raw: any): SellerData => ({
   reviewHistories: raw.reviewHistories ?? [],
 });
 
+// Sorted, comma-joined category names so old/new lists compare regardless of order.
+const categoryNames = (types?: { productTypeName?: string }[] | null): string =>
+  (types ?? []).map(t => t.productTypeName ?? "").filter(Boolean).sort().join(", ");
+
 const buildFileStates = (data: SellerData, decision: Decision): FileStateMap => {
   const accepted = decision === "Accept";
   const locked   = accepted || decision === "Reject";
@@ -739,7 +743,7 @@ export default function RequestDetails() {
     setActionModal({ action: "Accept", phase: "loading" });
     try {
       const res = await sellerClient.post(
-        `/admin/seller-requests/${pendingSellerId}/approve?approvedBy=${encodeURIComponent(APPROVED_BY)}`,
+        `/admin/seller-requests/updates/${pendingSellerId}/approve?approvedBy=${encodeURIComponent(APPROVED_BY)}`,
         { comments: adminComment }
       );
       setIsPendingUpdate(false);
@@ -760,7 +764,7 @@ export default function RequestDetails() {
     setActionModal({ action: "Reject", phase: "loading" });
     try {
       const res = await sellerClient.post(
-        `/admin/seller-requests/${pendingSellerId}/reject?approvedBy=${encodeURIComponent(APPROVED_BY)}`,
+        `/admin/seller-requests/updates/${pendingSellerId}/reject?approvedBy=${encodeURIComponent(APPROVED_BY)}`,
         { pendingSellerId, action: "REJECT", rejectionReason: reason, comments: adminComment, approvedBy: APPROVED_BY }
       );
       setIsPendingUpdate(false);
@@ -1084,6 +1088,10 @@ export default function RequestDetails() {
                     showDiff={isPendingUpdate} {...(isPendingUpdate ? diff(oldData?.companyTypeName, newData.companyTypeName) : {})} />
                   <CompareItem label="Seller Type" value={newData.sellerTypeName}
                     showDiff={isPendingUpdate} {...(isPendingUpdate ? diff(oldData?.sellerTypeName, newData.sellerTypeName) : {})} />
+                  <CompareItem label="Product Categories"
+                    value={categoryNames(newData.productTypes) || "—"}
+                    showDiff={isPendingUpdate}
+                    {...(isPendingUpdate ? diff(categoryNames(oldData?.productTypes), categoryNames(newData.productTypes)) : {})} />
                   <CompareItem label="Phone" value={newData.phone}
                     showDiff={isPendingUpdate} {...(isPendingUpdate ? diff(oldData?.phone, newData.phone) : {})} />
                   <CompareItem label="Email" value={newData.email}
