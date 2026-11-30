@@ -460,7 +460,7 @@ export default function AdminDashboard() {
     let cancelled = false;
     setLoadingPending(true);
     setPendingError(null);
-    sellerClient.get("/admin/seller-requests/pending")
+    sellerClient.get("/admin/seller-requests/updates")
       .then(r => r.data)
       .then(json => {
         if (cancelled) return;
@@ -472,7 +472,7 @@ export default function AdminDashboard() {
         else if (Array.isArray(json.requests)) list = json.requests;
 
         setPendingUpdates(
-          list.map(item => ({
+          list.filter(item => item.pendingSellerId).map(item => ({
             pendingSellerId:     item.pendingSellerId     ?? item.id                             ?? 0,
             tempSellerRequestId: item.tempSellerRequestId ?? item.requestId ?? item.sellerId
                                    ?? `REQ-${item.pendingSellerId ?? item.id}`,
