@@ -34,9 +34,10 @@ import {
   updateSlot,
 } from "@/app/lib/adsApi";
 
-type Tab = "requests" | "slots" | "calendar" | "reports" | "settings" | "audit";
+type Tab = "requests" | "payments" | "slots" | "calendar" | "reports" | "settings" | "audit";
 const TABS: { key: Tab; label: string }[] = [
   { key: "requests", label: "Seller requests" },
+  { key: "payments", label: "Payments" },
   { key: "slots", label: "Slots & pricing" },
   { key: "calendar", label: "Calendar" },
   { key: "reports", label: "Reports" },
@@ -185,6 +186,7 @@ export default function AdCampaignsPage() {
               <div role="status" className={`rounded-2xl px-4 py-3 text-sm font-medium ${message.kind === "ok" ? "bg-green-50 text-green-800" : "bg-red-50 text-red-700"}`}>{message.text}</div>
             )}
             {tab === "requests" && <Requests notify={notify} fail={fail} />}
+            {tab === "payments" && <Payments fail={fail} />}
             {tab === "slots" && <Slots notify={notify} fail={fail} />}
             {tab === "calendar" && <Calendar fail={fail} />}
             {tab === "reports" && <Reports fail={fail} />}
@@ -466,6 +468,88 @@ function Requests({ notify, fail }: PanelProps) {
         <ActionDialog title={dialog.title} intro={dialog.intro} fields={dialog.fields} submitLabel={dialog.submitLabel} danger={dialog.danger} busy={busy}
           onSubmit={(v) => void dialog.run(v)} onCancel={() => setDlg(null)} />
       )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ payments
+
+const PAYMENT_FILTERS: [string, string][] = [["PAID", "Paid"], ["PARTIALLY_REFUNDED", "Partly refunded"], ["REFUNDED", "Refunded"]];
+const PAYMENT_STYLE: Record<string, string> = {
+  PAID: "bg-green-100 text-green-700",
+  PARTIALLY_REFUNDED: "bg-amber-100 text-amber-700",
+  REFUNDED: "bg-gray-200 text-gray-600",
+};
+
+/** Every ad a seller has paid for, with the payment details and any refund. Opening a row shows the full request. */
+function Payments({ fail }: { fail: Fail }) {
+  const [paymentStatus, setPaymentStatus] = useState("PAID");
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(0);
+  const [data, setData] = useState<PageResult<AdCampaign> | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setData(await searchCampaigns({ paymentStatus, q: q.trim() || undefined, page, size: 10 }));
+    } catch (e) {
+      fail(e, "Could not load payments");
+    }
+  }, [paymentStatus, q, page, fail]);
+  useEffect(() => { void load(); }, [load]);
+
+  return (
+    <div className="space-y-4">
+      <div className={`${card} flex flex-wrap items-center gap-3`}>
+        <div className="flex rounded-xl border border-purple-200 p-0.5" role="group" aria-label="Payment status">
+          {PAYMENT_FILTERS.map(([key, text]) => (
+            <button key={key} type="button" onClick={() => { setPaymentStatus(key); setPage(0); }}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${paymentStatus === key ? "bg-[#4B0082] text-white" : "text-[#4B0082] hover:bg-purple-50"}`}>
+              {text}
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto w-full sm:w-80">
+          <input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="Search title, seller name or id" aria-label="Search payments" className={input} />
+        </div>
+      </div>
+      <div className={`${card} overflow-x-auto p-0`}>
+        <table className="w-full min-w-[900px] text-left text-sm">
+          <thead className="bg-purple-50 text-xs uppercase text-[#4B0082]">
+            <tr>
+              <th className="px-4 py-3">Paid on</th><th className="px-4 py-3">Seller</th><th className="px-4 py-3">Ad</th>
+              <th className="px-4 py-3">Method / reference</th><th className="px-4 py-3 text-right">Amount</th>
+              <th className="px-4 py-3">Payment</th><th className="px-4 py-3">Ad status</th><th className="px-4 py-3 text-right" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {data?.content.map((c) => (
+              <tr key={c.id} className="hover:bg-purple-50/40">
+                <td className="whitespace-nowrap px-4 py-3 text-xs text-gray-600">{when(c.paidAt)}</td>
+                <td className="px-4 py-3"><p className="font-medium">{c.sellerName}</p><p className="text-xs text-gray-400">{c.sellerId}</p></td>
+                <td className="px-4 py-3"><p className="font-medium">{c.title}</p><p className="text-xs text-gray-500">{c.slotName} · {c.startDate} → {c.endDate}</p></td>
+                <td className="px-4 py-3"><p>{c.paymentMethod ?? "-"}</p><p className="text-xs text-gray-500">{c.paymentReference ?? ""}</p></td>
+                <td className="whitespace-nowrap px-4 py-3 text-right">
+                  <p className="font-semibold">{money(c.paidAmount ?? c.totalAmount)}</p>
+                  {c.refundAmount != null && c.refundAmount > 0 && (
+                    <p className="text-xs text-amber-700">Refund {money(c.refundAmount)} {c.refundSettledAt ? "(paid)" : "(due)"}</p>
+                  )}
+                </td>
+                <td className="px-4 py-3"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${PAYMENT_STYLE[c.paymentStatus] ?? ""}`}>{c.paymentStatus.replace("_", " ")}</span></td>
+                <td className="px-4 py-3"><StatusBadge status={c.status} /></td>
+                <td className="px-4 py-3 text-right"><a href={`/components/AdCampaigns?open=${c.id}`} className={btn}>Open</a></td>
+              </tr>
+            ))}
+            {data && data.content.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-sm text-gray-500">No payments here yet.</td></tr>}
+          </tbody>
+        </table>
+        {data && data.totalPages > 1 && (
+          <div className="flex justify-end gap-2 border-t border-gray-100 px-4 py-3 text-xs">
+            <button className={btn} disabled={page === 0} onClick={() => setPage(page - 1)}>Prev</button>
+            <span className="self-center">Page {page + 1} of {data.totalPages}</span>
+            <button className={btn} disabled={page + 1 >= data.totalPages} onClick={() => setPage(page + 1)}>Next</button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
