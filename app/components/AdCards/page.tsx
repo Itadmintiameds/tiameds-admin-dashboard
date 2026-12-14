@@ -17,6 +17,7 @@ import {
   setAdActive,
   updateAd,
   uploadAdImage,
+  reorderAds,
 } from "@/app/lib/adsApi";
 
 const EMPTY_FORM: AdBannerInput = {
@@ -172,6 +173,26 @@ export default function AdCardsPage() {
       await load();
     } catch (error) {
       notify("error", adErrorMessage(error, "Could not update"));
+    }
+  };
+
+  const [moving, setMoving] = useState(false);
+  /** Moves a card one place up or down in the full list (all cards, not just this page) and saves the new order. */
+  const move = async (ad: AdBanner, delta: -1 | 1) => {
+    const from = ads.indexOf(ad);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= ads.length) return;
+    const ids = ads.map((a) => a.id);
+    [ids[from], ids[to]] = [ids[to], ids[from]];
+    setMoving(true);
+    try {
+      setAds(await reorderAds(ids));
+      notify("ok", `Moved "${ad.title}" to position ${to + 1}`);
+    } catch (error) {
+      notify("error", adErrorMessage(error, "Could not change the order"));
+      await load();
+    } finally {
+      setMoving(false);
     }
   };
 
@@ -398,7 +419,15 @@ export default function AdCardsPage() {
                             const live = ad.active !== false;
                             return (
                               <tr key={ad.id} className="hover:bg-purple-50/40">
-                                <td className="px-4 py-3 font-semibold text-gray-700" title={`Order value ${ad.displayOrder ?? 0}. Cards with the same value are shown oldest first.`}>#{ads.indexOf(ad) + 1}</td>
+                                <td className="px-4 py-3 font-semibold text-gray-700">
+                                  <div className="flex items-center gap-1.5">
+                                    <span>#{ads.indexOf(ad) + 1}</span>
+                                    <span className="flex flex-col">
+                                      <button type="button" aria-label={`Move ${ad.title} up`} title="Move up" disabled={moving || ads.indexOf(ad) === 0} onClick={() => void move(ad, -1)} className="rounded px-1 text-[10px] leading-3 text-[#4B0082] hover:bg-purple-100 disabled:opacity-25">▲</button>
+                                      <button type="button" aria-label={`Move ${ad.title} down`} title="Move down" disabled={moving || ads.indexOf(ad) === ads.length - 1} onClick={() => void move(ad, 1)} className="rounded px-1 text-[10px] leading-3 text-[#4B0082] hover:bg-purple-100 disabled:opacity-25">▼</button>
+                                    </span>
+                                  </div>
+                                </td>
                                 <td className="px-4 py-3">
                                   <div className="flex items-center gap-3">
                                     <div className={`relative h-14 w-28 shrink-0 overflow-hidden rounded-lg bg-gray-100 ring-1 ring-gray-200 ${live ? "" : "grayscale opacity-70"}`}>
