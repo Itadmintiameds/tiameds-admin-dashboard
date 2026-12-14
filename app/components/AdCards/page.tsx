@@ -83,14 +83,19 @@ export default function AdCardsPage() {
   const [uploading, setUploading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "live" | "hidden">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "live" | "scheduled" | "expired" | "hidden">("all");
+  const [typeFilter, setTypeFilter] = useState<"all" | "house" | "paid">("all");
+  const [scheduleFilter, setScheduleFilter] = useState<"all" | "always" | "dated">("all");
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
   const visible = ads.filter((a) => {
-    if (statusFilter === "live" && a.active === false) return false;
-    if (statusFilter === "hidden" && a.active !== false) return false;
+    if (statusFilter !== "all" && (a.displayStatus ?? (a.active === false ? "HIDDEN" : "LIVE")).toLowerCase() !== statusFilter) return false;
+    if (typeFilter === "house" && a.campaignId) return false;
+    if (typeFilter === "paid" && !a.campaignId) return false;
+    if (scheduleFilter === "always" && (a.startAt || a.endAt)) return false;
+    if (scheduleFilter === "dated" && !(a.startAt || a.endAt)) return false;
     const q = query.trim().toLowerCase();
     if (!q) return true;
     return [a.title, a.subtitle, a.badgeText, a.linkUrl, a.productId].some((v) => (v ?? "").toLowerCase().includes(q));
@@ -181,7 +186,8 @@ export default function AdCardsPage() {
   const [overId, setOverId] = useState<number | null>(null);
   const [editingPos, setEditingPos] = useState<number | null>(null);
   // The order always applies to the whole list, so it can only be changed while nothing is filtered out.
-  const canReorder = statusFilter === "all" && !query.trim();
+  const filtersActive = statusFilter !== "all" || typeFilter !== "all" || scheduleFilter !== "all" || query.trim() !== "";
+  const canReorder = !filtersActive;
 
   /** Moves a card to a 1-based position in the full list. The screen updates at once and rolls back if the save fails. */
   const moveTo = async (ad: AdBanner, position: number) => {
@@ -376,21 +382,35 @@ export default function AdCardsPage() {
                 ) : (
                   <>
                   <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-[0_6px_24px_rgba(0,0,0,0.06)]">
-                    <div className="flex rounded-xl border border-purple-200 p-0.5" role="group" aria-label="Filter by status">
-                      {(["all", "live", "hidden"] as const).map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          onClick={() => {
-                            setStatusFilter(s);
-                            setPage(1);
-                          }}
-                          className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize ${statusFilter === s ? "bg-[#4B0082] text-white" : "text-[#4B0082] hover:bg-purple-50"}`}
-                        >
-                          {s}
-                        </button>
-                      ))}
-                    </div>
+                    {([
+                      { label: "Status", value: statusFilter, set: setStatusFilter as (v: string) => void,
+                        options: [["all", "All"], ["live", "Live"], ["scheduled", "Scheduled"], ["expired", "Expired"], ["hidden", "Hidden"]] },
+                      { label: "Type", value: typeFilter, set: setTypeFilter as (v: string) => void,
+                        options: [["all", "All"], ["house", "House cards"], ["paid", "Paid seller ads"]] },
+                      { label: "Schedule", value: scheduleFilter, set: setScheduleFilter as (v: string) => void,
+                        options: [["all", "Any"], ["always", "Always shown"], ["dated", "Date-limited"]] },
+                    ] as const).map((group) => (
+                      <div key={group.label} className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-gray-500">{group.label}</span>
+                        <div className="flex rounded-xl border border-purple-200 p-0.5" role="group" aria-label={`Filter by ${group.label.toLowerCase()}`}>
+                          {group.options.map(([key, text]) => (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() => { group.set(key); setPage(1); }}
+                              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${group.value === key ? "bg-[#4B0082] text-white" : "text-[#4B0082] hover:bg-purple-50"}`}
+                            >
+                              {text}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                    {filtersActive && (
+                      <button type="button" className="text-xs font-semibold text-[#4B0082] underline" onClick={() => { setStatusFilter("all"); setTypeFilter("all"); setScheduleFilter("all"); setQuery(""); setPage(1); }}>
+                        Clear filters
+                      </button>
+                    )}
                     <p className="text-xs text-gray-500">{visible.length} of {ads.length}</p>
                     <div className="ml-auto min-w-[240px] w-full sm:w-[28rem]">
                       <input
@@ -408,7 +428,7 @@ export default function AdCardsPage() {
                   </div>
 
                   {visible.length === 0 ? (
-                    <p className="rounded-3xl bg-white p-8 text-sm text-gray-500 shadow-[0_10px_40px_rgba(0,0,0,0.08)]">No cards match your search.</p>
+                    <p className="rounded-3xl bg-white p-8 text-sm text-gray-500 shadow-[0_10px_40px_rgba(0,0,0,0.08)]">No cards match the current filters.</p>
                   ) : (
                     <div className="overflow-x-auto rounded-2xl bg-white shadow-[0_6px_24px_rgba(0,0,0,0.08)] ring-1 ring-black/5">
                       <table className="w-full min-w-[860px] text-left text-sm">
@@ -416,7 +436,6 @@ export default function AdCardsPage() {
                           <tr>
                             <th className="px-4 py-3 w-16">Order</th>
                             <th className="px-4 py-3">Card</th>
-                            <th className="px-4 py-3">Links to</th>
                             <th className="px-4 py-3">Schedule</th>
                             <th className="px-4 py-3 text-right">Clicks</th>
                             <th className="px-4 py-3">Status</th>
@@ -480,12 +499,6 @@ export default function AdCardsPage() {
                                       </div>
                                     </div>
                                   </div>
-                                </td>
-                                <td className="px-4 py-3 max-w-[220px]">
-                                  <p className="truncate text-gray-700" title={ad.productId ? `Product ${ad.productId}` : ad.linkUrl ?? ""}>
-                                    {ad.productId ? `Product ${ad.productId}` : ad.linkUrl}
-                                  </p>
-                                  {ad.openInNewTab && <p className="text-xs text-gray-400">Opens in new tab</p>}
                                 </td>
                                 <td className="px-4 py-3 text-xs text-gray-500">
                                   {ad.startAt || ad.endAt ? (
