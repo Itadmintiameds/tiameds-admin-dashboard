@@ -46,6 +46,27 @@ const TABS: { key: Tab; label: string }[] = [
 const card = "rounded-3xl bg-white p-6 shadow-[0_10px_40px_rgba(0,0,0,0.08)]";
 const input = "w-full rounded-xl border border-purple-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-[#7c3aed] focus:ring-2 focus:ring-purple-100";
 const lbl = "mb-1 block text-xs font-semibold text-[#4B0082]";
+/** Centered popup: closes on Esc, backdrop click or the blue X; the page behind does not scroll. */
+function Modal({ onClose, children, wide = false }: { onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" className={`relative max-h-[90vh] w-full overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl ${wide ? "max-w-4xl" : "max-w-2xl"}`}>
+        <button type="button" onClick={onClose} aria-label="Close" className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-white hover:bg-blue-700">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 const btn = "rounded-lg border border-purple-200 px-3 py-1.5 text-xs font-semibold text-[#4B0082] hover:bg-purple-50 disabled:opacity-50";
 const btnPrimary = "rounded-xl bg-[#4B0082] px-4 py-2 text-sm font-semibold text-white hover:bg-[#3a0066] disabled:opacity-50";
 const btnDanger = "rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50";
@@ -240,13 +261,12 @@ function Requests({ notify, fail }: PanelProps) {
       </div>
 
       {open && (
-        <div className={card}>
-          <div className="flex items-start justify-between gap-4">
+        <Modal onClose={() => setOpen(null)} wide>
+          <div className="flex items-start justify-between gap-4 pr-10">
             <div>
               <h2 className="text-lg font-bold text-[#4B0082]">{open.title} <StatusBadge status={open.status} /></h2>
               <p className="text-sm text-gray-500">{open.sellerName} · {open.slotName} · {open.startDate} → {open.endDate}</p>
             </div>
-            <button className={btn} onClick={() => setOpen(null)}>Close</button>
           </div>
           <div className="mt-4 grid items-start gap-6 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
             <div>
@@ -271,7 +291,7 @@ function Requests({ notify, fail }: PanelProps) {
           <ul className="mt-2 space-y-1 text-xs text-gray-600">
             {open.events?.map((e, i) => <li key={i}>{when(e.at)} · {e.actor} ({e.actorType}) · {e.fromStatus ?? "-"} → {e.toStatus ?? "-"}{e.note ? ` · ${e.note}` : ""}</li>)}
           </ul>
-        </div>
+        </Modal>
       )}
     </div>
   );
@@ -314,7 +334,8 @@ function Slots({ notify, fail }: PanelProps) {
     <div className="space-y-4">
       <div className="flex justify-end"><button className={btnPrimary} onClick={() => { setForm(EMPTY_SLOT); setEditing("new"); }}>New slot</button></div>
       {editing !== null && (
-        <form onSubmit={save} className={`${card} grid gap-4 sm:grid-cols-2`}>
+        <Modal onClose={() => setEditing(null)}>
+        <form onSubmit={save} className="grid gap-4 pr-8 sm:grid-cols-2">
           <h2 className="text-lg font-bold text-[#4B0082] sm:col-span-2">{editing === "new" ? "New slot" : "Edit slot"}</h2>
           <div><label className={lbl}>Code</label><input className={input} required value={form.code} onChange={(e) => set("code", e.target.value)} /></div>
           <div><label className={lbl}>Name</label><input className={input} required value={form.name} onChange={(e) => set("name", e.target.value)} /></div>
@@ -328,6 +349,7 @@ function Slots({ notify, fail }: PanelProps) {
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.active} onChange={(e) => set("active", e.target.checked)} /> Open for booking</label>
           <div className="flex justify-end gap-2 sm:col-span-2"><button type="button" className={btn} onClick={() => setEditing(null)}>Cancel</button><button className={btnPrimary} disabled={saving}>{saving ? "Saving..." : "Save"}</button></div>
         </form>
+        </Modal>
       )}
       <div className={`${card} overflow-x-auto p-0`}>
         <table className="w-full text-left text-sm">
