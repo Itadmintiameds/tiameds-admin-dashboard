@@ -378,13 +378,32 @@ export default function AdCardsPage() {
                 {editingId !== null && (
                   <Modal onClose={() => { setEditingId(null); setPaid(null); }} wide>
                   {paid && (
-                    <div className="mb-3 pr-10">
-                      <h2 className="text-base font-bold text-[#4B0082]">Paid ad: {paid.title}</h2>
-                      <p className="text-xs text-gray-500">From {paid.sellerName} · booked {paid.startDate} → {paid.endDate} · the dates and price stay as paid</p>
-                      <div className="mt-2 flex gap-4 border-b border-gray-200" role="tablist">
+                    <div className="mb-4">
+                      <div className="flex items-center gap-3 pr-10">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={resolveImage(form.imageUrl)} alt="" className="h-11 w-11 shrink-0 rounded-lg border border-gray-200 bg-gray-50 object-cover" />
+                        <div className="min-w-0">
+                          <h2 className="truncate text-base font-bold leading-tight text-[#4B0082]">{paid.title}</h2>
+                          <p className="mt-0.5 truncate text-xs text-gray-500">Paid ad from {paid.sellerName}</p>
+                        </div>
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {[
+                          ["Booked", `${paid.startDate} → ${paid.endDate} (${paid.days} days)`],
+                          ["Total", money(paid.totalAmount)],
+                          ["Payment", paid.paymentStatus.replace("_", " ")],
+                          ["Status", paid.status.replace("_", " ")],
+                        ].map(([k, v]) => (
+                          <span key={k} className="rounded-full bg-purple-50 px-2.5 py-1 text-[11px] text-[#4B0082]">
+                            <span className="text-purple-400">{k}</span> <b className="font-semibold">{v}</b>
+                          </span>
+                        ))}
+                      </div>
+                      <p className="mt-2 text-[11px] text-gray-500">You can correct the text, image and link. The booked dates and the price cannot be changed.</p>
+                      <div className="mt-3 flex gap-5 border-b border-gray-200" role="tablist">
                         {([["edit", "Edit ad"], ["payment", "Payment"], ["history", `History (${paid.events?.length ?? 0})`]] as const).map(([key, label]) => (
                           <button key={key} type="button" role="tab" aria-selected={formTab === key} onClick={() => setFormTab(key)}
-                            className={`-mb-px border-b-2 pb-2 text-xs font-semibold ${formTab === key ? "border-[#4B0082] text-[#4B0082]" : "border-transparent text-gray-500 hover:text-gray-800"}`}>
+                            className={`-mb-px border-b-2 py-2 text-xs font-semibold ${formTab === key ? "border-[#4B0082] text-[#4B0082]" : "border-transparent text-gray-500 hover:text-gray-800"}`}>
                             {label}
                           </button>
                         ))}
