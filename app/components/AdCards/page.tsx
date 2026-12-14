@@ -1,0 +1,524 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import TopHeader from "@/app/components/TopHeader";
+import Sidebar from "@/app/components/Sidebar";
+import {
+  AdBanner,
+  AdBannerInput,
+  STOREFRONT_URL,
+  adErrorMessage,
+  createAd,
+  deleteAd,
+  listAds,
+  toLocalInput,
+  resolveImage,
+  setAdActive,
+  updateAd,
+  uploadAdImage,
+} from "@/app/lib/adsApi";
+
+const EMPTY_FORM: AdBannerInput = {
+  title: "",
+  subtitle: "",
+  badgeText: "",
+  buttonText: "Shop now",
+  imageUrl: "",
+  altText: "",
+  linkUrl: "",
+  productId: "",
+  openInNewTab: false,
+  displayOrder: 0,
+  active: true,
+  startAt: null,
+  endAt: null,
+};
+
+const toForm = (ad: AdBanner): AdBannerInput => ({
+  title: ad.title,
+  subtitle: ad.subtitle ?? "",
+  badgeText: ad.badgeText ?? "",
+  buttonText: ad.buttonText ?? "",
+  imageUrl: ad.imageUrl,
+  altText: ad.altText ?? "",
+  linkUrl: ad.linkUrl ?? "",
+  productId: ad.productId ?? "",
+  openInNewTab: Boolean(ad.openInNewTab),
+  displayOrder: ad.displayOrder ?? 0,
+  active: ad.active !== false,
+  startAt: toLocalInput(ad.startAt),
+  endAt: toLocalInput(ad.endAt),
+  version: ad.version ?? null,
+});
+
+const input =
+  "w-full rounded-xl border border-purple-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-[#7c3aed] focus:ring-2 focus:ring-purple-100";
+const lbl = "mb-1 block text-xs font-semibold text-[#4B0082]";
+
+const formatWhen = (s: string) => (toLocalInput(s) ?? s).replace("T", " ");
+
+const STATUS_STYLE: Record<string, string> = {
+  LIVE: "bg-green-100 text-green-700",
+  SCHEDULED: "bg-blue-100 text-blue-700",
+  EXPIRED: "bg-gray-200 text-gray-600",
+  HIDDEN: "bg-amber-100 text-amber-700",
+};
+
+export default function AdCardsPage() {
+  const router = useRouter();
+  const [ads, setAds] = useState<AdBanner[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [editingId, setEditingId] = useState<number | "new" | null>(null);
+  const [form, setForm] = useState<AdBannerInput>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "live" | "hidden">("all");
+
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  const visible = ads.filter((a) => {
+    if (statusFilter === "live" && a.active === false) return false;
+    if (statusFilter === "hidden" && a.active !== false) return false;
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return [a.title, a.subtitle, a.badgeText, a.linkUrl, a.productId].some((v) => (v ?? "").toLowerCase().includes(q));
+  });
+
+  const totalPages = Math.max(1, Math.ceil(visible.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pageStart = (currentPage - 1) * pageSize;
+  const paged = visible.slice(pageStart, pageStart + pageSize);
+  const pageNumbers = Array.from({ length: totalPages }, (_, i) => i + 1).filter(
+    (n) => n === 1 || n === totalPages || Math.abs(n - currentPage) <= 1,
+  );
+
+  const notify = (kind: "ok" | "error", text: string) => setMessage({ kind, text });
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setAds(await listAds());
+    } catch (error) {
+      setMessage({ kind: "error", text: adErrorMessage(error, "Could not load ads") });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const set = <K extends keyof AdBannerInput>(name: K, value: AdBannerInput[K]) => setForm((f) => ({ ...f, [name]: value }));
+
+  const startNew = () => {
+    setForm({ ...EMPTY_FORM, displayOrder: ads.length ? Math.max(...ads.map((a) => a.displayOrder ?? 0)) + 1 : 1 });
+    setEditingId("new");
+    setMessage(null);
+  };
+  const startEdit = (ad: AdBanner) => {
+    setForm(toForm(ad));
+    setEditingId(ad.id);
+    setMessage(null);
+  };
+
+  const onUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setUploading(true);
+    try {
+      set("imageUrl", await uploadAdImage(file));
+      notify("ok", "Image uploaded");
+    } catch (error) {
+      notify("error", adErrorMessage(error, "Upload failed"));
+    } finally {
+      setUploading(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  };
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!form.title.trim()) return notify("error", "Title is required");
+    if (!form.imageUrl.trim()) return notify("error", "Add an image (upload one or paste a URL)");
+    if (!form.productId.trim() && !form.linkUrl.trim()) return notify("error", "Enter a product ID or a link URL");
+    setSaving(true);
+    try {
+      if (editingId === "new") await createAd(form);
+      else if (editingId !== null) await updateAd(editingId, form);
+      notify("ok", editingId === "new" ? "Card created" : "Card updated");
+      setEditingId(null);
+      await load();
+    } catch (error) {
+      notify("error", adErrorMessage(error, "Could not save"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggle = async (ad: AdBanner) => {
+    try {
+      await setAdActive(ad.id, ad.active === false);
+      await load();
+    } catch (error) {
+      notify("error", adErrorMessage(error, "Could not update"));
+    }
+  };
+
+  const remove = async (ad: AdBanner) => {
+    if (!window.confirm(`Delete "${ad.title}"? This cannot be undone.`)) return;
+    try {
+      await deleteAd(ad.id);
+      notify("ok", "Card deleted");
+      await load();
+    } catch (error) {
+      notify("error", adErrorMessage(error, "Could not delete"));
+    }
+  };
+
+  return (
+    <div className="flex bg-gray-50 min-h-screen font-sans">
+      <Sidebar
+        activeCategory="adcards"
+        activeType="adcards"
+        onSelect={(cat, type) => router.push(`/components/AdminDashboard?category=${cat}&tab=${type}`)}
+      />
+      <div className="flex-1 ml-64 flex flex-col min-h-screen relative">
+        <TopHeader onLogout={() => router.push("/")} />
+        <main className="flex-1 bg-[#F7F2FB] px-5 pb-10 pt-10 overflow-y-auto">
+          <div className="max-w-[72rem] mx-auto space-y-6">
+            <div className="bg-white rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.08)] px-8 py-6 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h1 className="text-3xl font-bold text-[#2D0066]">Landing Page Ad Cards</h1>
+                <p className="text-gray-500 text-sm mt-1">
+                  Cards scroll across the storefront home page, lowest order first. Changes show within about 30 seconds.
+                </p>
+              </div>
+              {(
+                <div className="flex items-center gap-2">
+                  <a href={STOREFRONT_URL} target="_blank" rel="noreferrer" className="rounded-xl border border-purple-200 bg-white px-4 py-2 text-sm font-semibold text-[#4B0082] hover:bg-purple-50">
+                    View storefront
+                  </a>
+                  <button onClick={startNew} className="rounded-xl bg-gradient-to-br from-[#6b21a8] to-[#7c3aed] px-4 py-2 text-sm font-semibold text-white shadow">
+                    + New card
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {message && (
+              <div
+                role="status"
+                className={`rounded-xl px-4 py-2.5 text-sm ${message.kind === "ok" ? "bg-green-50 text-green-800 border border-green-200" : "bg-red-50 text-red-700 border border-red-200"}`}
+              >
+                {message.text}
+              </div>
+            )}
+
+            {(
+              <>
+                {editingId !== null && (
+                  <form onSubmit={save} className="bg-white rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.08)] p-8 grid gap-6 lg:grid-cols-[1fr_340px]">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <h2 className="text-lg font-bold text-[#4B0082] sm:col-span-2">{editingId === "new" ? "New card" : "Edit card"}</h2>
+                      <div className="sm:col-span-2">
+                        <label htmlFor="ad-title" className={lbl}>Title *</label>
+                        <input id="ad-title" maxLength={120} value={form.title} onChange={(e) => set("title", e.target.value)} className={input} />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label htmlFor="ad-subtitle" className={lbl}>Subtitle</label>
+                        <input id="ad-subtitle" maxLength={255} value={form.subtitle} onChange={(e) => set("subtitle", e.target.value)} className={input} />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label htmlFor="ad-alt" className={lbl}>Image description (alt text, for accessibility)</label>
+                        <input id="ad-alt" maxLength={255} value={form.altText} onChange={(e) => set("altText", e.target.value)} className={input} />
+                      </div>
+                      <div>
+                        <label htmlFor="ad-badge" className={lbl}>Badge (e.g. New, 20% OFF)</label>
+                        <input id="ad-badge" maxLength={40} value={form.badgeText} onChange={(e) => set("badgeText", e.target.value)} className={input} />
+                      </div>
+                      <div>
+                        <label htmlFor="ad-button" className={lbl}>Button text</label>
+                        <input id="ad-button" maxLength={40} value={form.buttonText} onChange={(e) => set("buttonText", e.target.value)} className={input} />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label htmlFor="ad-image" className={lbl}>Image *</label>
+                        <div className="flex gap-2">
+                          <input id="ad-image" placeholder="Upload, or paste an image URL / site path" value={form.imageUrl} onChange={(e) => set("imageUrl", e.target.value)} className={input} />
+                          <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={(e) => void onUpload(e.target.files?.[0])} />
+                          <button type="button" disabled={uploading} onClick={() => fileInput.current?.click()} className="shrink-0 rounded-xl border border-purple-200 bg-white px-4 py-2 text-sm font-semibold text-[#4B0082] hover:bg-purple-50 disabled:opacity-50">
+                            {uploading ? "Uploading..." : "Upload"}
+                          </button>
+                        </div>
+                        <p className="mt-1 text-xs text-gray-500">JPG, PNG, WebP or GIF, up to 5 MB. Wide images (about 2:1) look best.</p>
+                      </div>
+                      <div>
+                        <label htmlFor="ad-product" className={lbl}>Product ID (opens that product page)</label>
+                        <input id="ad-product" value={form.productId} onChange={(e) => set("productId", e.target.value)} className={input} />
+                      </div>
+                      <div>
+                        <label htmlFor="ad-link" className={lbl}>Or link URL (used when no product ID)</label>
+                        <input id="ad-link" placeholder="/search?q=paracetamol or https://..." value={form.linkUrl} onChange={(e) => set("linkUrl", e.target.value)} className={input} />
+                      </div>
+                      <div>
+                        <label htmlFor="ad-order" className={lbl}>Display order</label>
+                        <input id="ad-order" type="number" value={form.displayOrder} onChange={(e) => set("displayOrder", Number(e.target.value))} className={input} />
+                      </div>
+                      <div className="flex items-end gap-6 pb-2">
+                        <label className="flex items-center gap-2 text-sm text-gray-700">
+                          <input type="checkbox" checked={form.active} onChange={(e) => set("active", e.target.checked)} /> Active
+                        </label>
+                        <label className="flex items-center gap-2 text-sm text-gray-700">
+                          <input type="checkbox" checked={form.openInNewTab} onChange={(e) => set("openInNewTab", e.target.checked)} /> Open in new tab
+                        </label>
+                      </div>
+                      <div>
+                        <label htmlFor="ad-start" className={lbl}>Show from (optional)</label>
+                        <input id="ad-start" type="datetime-local" value={form.startAt ?? ""} onChange={(e) => set("startAt", e.target.value || null)} className={input} />
+                      </div>
+                      <div>
+                        <label htmlFor="ad-end" className={lbl}>Show until (optional)</label>
+                        <input id="ad-end" type="datetime-local" value={form.endAt ?? ""} onChange={(e) => set("endAt", e.target.value || null)} className={input} />
+                      </div>
+                      <div className="flex gap-2 sm:col-span-2">
+                        <button type="submit" disabled={saving} className="rounded-xl bg-gradient-to-br from-[#6b21a8] to-[#7c3aed] px-6 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                          {saving ? "Saving..." : "Save card"}
+                        </button>
+                        <button type="button" onClick={() => setEditingId(null)} className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className={lbl}>Preview</p>
+                      <div className="relative h-44 w-[320px] overflow-hidden rounded-2xl bg-gradient-to-br from-[#4B0082] to-[#7c3aed] shadow ring-1 ring-black/5">
+                        {form.imageUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={resolveImage(form.imageUrl)} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                        {form.badgeText && (
+                          <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#4B0082]">{form.badgeText}</span>
+                        )}
+                        <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-base font-semibold text-white">{form.title || "Card title"}</p>
+                            {form.subtitle && <p className="line-clamp-2 text-xs text-white/85">{form.subtitle}</p>}
+                          </div>
+                          {form.buttonText && <span className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-[#4B0082]">{form.buttonText}</span>}
+                        </div>
+                      </div>
+                    </div>
+                  </form>
+                )}
+
+                {editingId === null && (
+                <>
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                  {[
+                    { label: "Total cards", value: ads.length },
+                    { label: "Live", value: ads.filter((a) => a.active !== false).length },
+                    { label: "Hidden", value: ads.filter((a) => a.active === false).length },
+                    { label: "Total clicks", value: ads.reduce((n, a) => n + (a.clickCount ?? 0), 0) },
+                  ].map((stat) => (
+                    <div key={stat.label} className="rounded-2xl bg-white px-5 py-4 shadow-[0_6px_24px_rgba(0,0,0,0.06)]">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{stat.label}</p>
+                      <p className="mt-1 text-2xl font-bold text-[#2D0066]">{stat.value}</p>
+                    </div>
+                  ))}
+                </div>
+
+                {loading && ads.length === 0 ? (
+                  <p className="rounded-3xl bg-white p-8 text-sm text-gray-500 shadow-[0_10px_40px_rgba(0,0,0,0.08)]">Loading...</p>
+                ) : ads.length === 0 ? (
+                  <p className="rounded-3xl bg-white p-8 text-sm text-gray-500 shadow-[0_10px_40px_rgba(0,0,0,0.08)]">No cards yet. Click &quot;New card&quot; to add one.</p>
+                ) : (
+                  <>
+                  <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-[0_6px_24px_rgba(0,0,0,0.06)]">
+                    <div className="flex rounded-xl border border-purple-200 p-0.5" role="group" aria-label="Filter by status">
+                      {(["all", "live", "hidden"] as const).map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => {
+                            setStatusFilter(s);
+                            setPage(1);
+                          }}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize ${statusFilter === s ? "bg-[#4B0082] text-white" : "text-[#4B0082] hover:bg-purple-50"}`}
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-xs text-gray-500">{visible.length} of {ads.length}</p>
+                    <div className="ml-auto min-w-[240px] w-full sm:w-[28rem]">
+                      <input
+                        type="search"
+                        aria-label="Search cards"
+                        placeholder="Search title, badge, link or product ID"
+                        value={query}
+                        onChange={(e) => {
+                          setQuery(e.target.value);
+                          setPage(1);
+                        }}
+                        className={input}
+                      />
+                    </div>
+                  </div>
+
+                  {visible.length === 0 ? (
+                    <p className="rounded-3xl bg-white p-8 text-sm text-gray-500 shadow-[0_10px_40px_rgba(0,0,0,0.08)]">No cards match your search.</p>
+                  ) : (
+                    <div className="overflow-x-auto rounded-2xl bg-white shadow-[0_6px_24px_rgba(0,0,0,0.08)] ring-1 ring-black/5">
+                      <table className="w-full min-w-[860px] text-left text-sm">
+                        <thead className="bg-purple-50 text-xs font-semibold uppercase tracking-wide text-[#4B0082]">
+                          <tr>
+                            <th className="px-4 py-3 w-16">Order</th>
+                            <th className="px-4 py-3">Card</th>
+                            <th className="px-4 py-3">Links to</th>
+                            <th className="px-4 py-3">Schedule</th>
+                            <th className="px-4 py-3 text-right">Clicks</th>
+                            <th className="px-4 py-3">Status</th>
+                            <th className="px-4 py-3 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                          {paged.map((ad) => {
+                            const live = ad.active !== false;
+                            return (
+                              <tr key={ad.id} className="hover:bg-purple-50/40">
+                                <td className="px-4 py-3 font-semibold text-gray-700">#{ad.displayOrder ?? 0}</td>
+                                <td className="px-4 py-3">
+                                  <div className="flex items-center gap-3">
+                                    <div className={`relative h-14 w-28 shrink-0 overflow-hidden rounded-lg bg-gray-100 ring-1 ring-gray-200 ${live ? "" : "grayscale opacity-70"}`}>
+                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                      <img src={resolveImage(ad.imageUrl)} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="truncate font-semibold text-gray-900" title={ad.title}>{ad.title}</p>
+                                      {ad.subtitle && <p className="truncate text-xs text-gray-500" title={ad.subtitle}>{ad.subtitle}</p>}
+                                      <div className="mt-1 flex flex-wrap gap-1.5">
+                                        {ad.badgeText && <span className="rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-bold uppercase text-[#4B0082]">{ad.badgeText}</span>}
+                                        {ad.buttonText && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-600">Button: {ad.buttonText}</span>}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 max-w-[220px]">
+                                  <p className="truncate text-gray-700" title={ad.productId ? `Product ${ad.productId}` : ad.linkUrl ?? ""}>
+                                    {ad.productId ? `Product ${ad.productId}` : ad.linkUrl}
+                                  </p>
+                                  {ad.openInNewTab && <p className="text-xs text-gray-400">Opens in new tab</p>}
+                                </td>
+                                <td className="px-4 py-3 text-xs text-gray-500">
+                                  {ad.startAt || ad.endAt ? (
+                                    <>
+                                      {ad.startAt && <p>From {formatWhen(ad.startAt)}</p>}
+                                      {ad.endAt && <p>Until {formatWhen(ad.endAt)}</p>}
+                                    </>
+                                  ) : (
+                                    "Always"
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 text-right text-gray-700"><p className="font-semibold">{ad.clickCount ?? 0}</p><p className="text-[10px] text-gray-400">{ad.impressionCount ?? 0} views{ad.ctr != null ? ` · ${ad.ctr}%` : ""}</p></td>
+                                <td className="px-4 py-3">
+                                  <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={live}
+                                    aria-label={live ? "Hide card" : "Show card"}
+                                    onClick={() => void toggle(ad)}
+                                    className="flex items-center gap-2 text-xs font-semibold text-gray-700"
+                                  >
+                                    <span className={`relative h-5 w-9 rounded-full transition-colors ${live ? "bg-green-500" : "bg-gray-300"}`}>
+                                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${live ? "left-[18px]" : "left-0.5"}`} />
+                                    </span>
+                                    {live ? "Active" : "Hidden"}
+                                  </button>
+                                  {ad.displayStatus && ad.displayStatus !== "HIDDEN" && (
+                                    <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${STATUS_STYLE[ad.displayStatus] ?? ""}`}>{ad.campaignId ? "Sponsored · " : ""}{ad.displayStatus}</span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3">
+                                  <div className="flex justify-end gap-2">
+                                    <button type="button" onClick={() => startEdit(ad)} className="rounded-lg border border-purple-200 px-3 py-1.5 text-xs font-semibold text-[#4B0082] hover:bg-purple-50">Edit</button>
+                                    <button type="button" onClick={() => void remove(ad)} className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50">Delete</button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-4 py-3 text-xs text-gray-600">
+                        <div className="flex items-center gap-3">
+                          <span>
+                            Showing {pageStart + 1}-{Math.min(pageStart + pageSize, visible.length)} of {visible.length}
+                          </span>
+                          <label className="flex items-center gap-1.5">
+                            Rows per page
+                            <select
+                              value={pageSize}
+                              onChange={(e) => {
+                                setPageSize(Number(e.target.value));
+                                setPage(1);
+                              }}
+                              className="rounded-lg border border-purple-200 bg-white px-2 py-1 text-xs font-semibold text-[#4B0082] outline-none"
+                            >
+                              {[5, 10, 20, 50].map((n) => (
+                                <option key={n} value={n}>{n}</option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                        <nav className="flex items-center gap-1" aria-label="Pagination">
+                          <button
+                            type="button"
+                            disabled={currentPage === 1}
+                            onClick={() => setPage(currentPage - 1)}
+                            className="rounded-lg border border-purple-200 px-3 py-1.5 font-semibold text-[#4B0082] hover:bg-purple-50 disabled:opacity-40 disabled:hover:bg-transparent"
+                          >
+                            Prev
+                          </button>
+                          {pageNumbers.map((n, i) => (
+                            <span key={n} className="flex items-center gap-1">
+                              {i > 0 && n - pageNumbers[i - 1] > 1 && <span className="px-1 text-gray-400">…</span>}
+                              <button
+                                type="button"
+                                aria-current={n === currentPage ? "page" : undefined}
+                                onClick={() => setPage(n)}
+                                className={`min-w-[2rem] rounded-lg px-2 py-1.5 font-semibold ${n === currentPage ? "bg-[#4B0082] text-white" : "text-[#4B0082] hover:bg-purple-50"}`}
+                              >
+                                {n}
+                              </button>
+                            </span>
+                          ))}
+                          <button
+                            type="button"
+                            disabled={currentPage === totalPages}
+                            onClick={() => setPage(currentPage + 1)}
+                            className="rounded-lg border border-purple-200 px-3 py-1.5 font-semibold text-[#4B0082] hover:bg-purple-50 disabled:opacity-40 disabled:hover:bg-transparent"
+                          >
+                            Next
+                          </button>
+                        </nav>
+                      </div>
+                    </div>
+                  )}
+                  </>
+                )}
+                </>
+                )}
+              </>
+            )}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

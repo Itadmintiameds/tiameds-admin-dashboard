@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Image from "next/image";
 import { useState } from "react";
-import { FiHome, FiChevronDown, FiChevronRight, FiPieChart } from "react-icons/fi";
+import { FiHome, FiChevronDown, FiChevronRight, FiPieChart, FiImage, FiDollarSign } from "react-icons/fi";
 
 type SidebarProps = {
   activeCategory?: string;
@@ -54,6 +54,14 @@ export default function Sidebar({ activeCategory, activeType, onSelect }: Sideba
           <Link href="/components/AdminInsights" className={`flex items-center px-2 py-2 mb-4 text-sm font-medium rounded-md transition-colors ${activeCategory === "insights" ? "bg-purple-50 text-[#4B0082]" : "text-gray-700 hover:text-[#4B0082] hover:bg-gray-50"}`}>
             <FiPieChart className="text-lg mr-2" />
             <span>Admin Insights</span>
+          </Link>
+          <Link href="/components/AdCards" className={`flex items-center px-2 py-2 mb-4 text-sm font-medium rounded-md transition-colors ${activeCategory === "adcards" ? "bg-purple-50 text-[#4B0082]" : "text-gray-700 hover:text-[#4B0082] hover:bg-gray-50"}`}>
+            <FiImage className="text-lg mr-2" />
+            <span>Ad Cards</span>
+          </Link>
+          <Link href="/components/AdCampaigns" className={`flex items-center px-2 py-2 mb-4 text-sm font-medium rounded-md transition-colors ${activeCategory === "adcampaigns" ? "bg-purple-50 text-[#4B0082]" : "text-gray-700 hover:text-[#4B0082] hover:bg-gray-50"}`}>
+            <FiDollarSign className="text-lg mr-2" />
+            <span>Seller Ads</span>
           </Link>
 
           {/* Profile Requests Section */}
