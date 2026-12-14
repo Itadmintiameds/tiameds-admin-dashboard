@@ -52,7 +52,7 @@ const sectionTitle = "mb-2 text-xs font-bold uppercase tracking-wide text-gray-5
 const rows = "divide-y divide-gray-100 rounded-lg border border-gray-100 text-sm";
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-4 px-3 py-2">
+    <div className="flex items-start justify-between gap-4 px-3 py-1.5">
       <dt className="shrink-0 text-gray-500">{label}</dt>
       <dd className="break-words text-right font-medium text-gray-900">{value}</dd>
     </div>
@@ -195,6 +195,112 @@ export default function AdCampaignsPage() {
           </div>
         </main>
       </div>
+    </div>
+  );
+}
+
+/** Compact request details: header summary, key numbers, tabs and an action bar. */
+function RequestDetail({ c, actions }: { c: AdCampaign; actions: React.ReactNode }) {
+  const [tab, setTab] = useState<"details" | "payment" | "history">("details");
+  const paid = c.paymentStatus !== "UNPAID";
+  return (
+    <div className="-m-6 text-[13px]">
+      <div className="flex items-start gap-3 p-4 pb-3 pr-14">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={resolveImage(c.imageUrl)} alt={c.altText ?? ""} className="h-14 w-14 shrink-0 rounded-lg border border-gray-200 bg-gray-50 object-cover" />
+        <div className="min-w-0">
+          <h2 className="truncate text-base font-bold text-[#4B0082]">{c.title} <StatusBadge status={c.status} /></h2>
+          <p className="mt-0.5 text-xs text-gray-500">Request #{c.id} · {c.sellerName} ({c.sellerId})</p>
+        </div>
+      </div>
+
+      {(c.adminNote || c.rejectionReason) && (
+        <div className="space-y-1.5 px-4">
+          {c.adminNote && <p className="rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-800"><b>Note to seller:</b> {c.adminNote}</p>}
+          {c.rejectionReason && <p className="rounded-lg bg-red-50 px-3 py-1.5 text-xs text-red-700"><b>Rejected:</b> {c.rejectionReason}</p>}
+        </div>
+      )}
+
+      <div className="mx-4 mt-2 grid grid-cols-2 divide-x divide-gray-100 rounded-lg border border-gray-200 sm:grid-cols-4">
+        {[
+          { k: "Slot", v: c.slotName },
+          { k: "Dates", v: `${c.startDate} → ${c.endDate}` },
+          { k: "Total", v: money(c.totalAmount), strong: true },
+          { k: "Payment", v: c.paymentStatus.replace("_", " ") },
+        ].map((x) => (
+          <div key={x.k} className="min-w-0 px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">{x.k}</p>
+            <p className={`mt-0.5 truncate ${x.strong ? "text-sm font-bold text-[#4B0082]" : "text-xs font-semibold text-gray-900"}`} title={x.v}>{x.v}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-3 flex gap-4 border-b border-gray-200 px-4" role="tablist">
+        {([["details", "Details"], ["payment", "Payment"], ["history", `History (${c.events?.length ?? 0})`]] as const).map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+            className={`-mb-px border-b-2 pb-2 text-xs font-semibold ${tab === key ? "border-[#4B0082] text-[#4B0082]" : "border-transparent text-gray-500 hover:text-gray-800"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="min-h-[10rem] px-4 py-3">
+        {tab === "details" && (
+          <div className="grid gap-3 md:grid-cols-2">
+            <div>
+              <h3 className="mb-1 text-[10px] font-bold uppercase tracking-wide text-gray-500">Ad content</h3>
+              <dl className="divide-y divide-gray-100 rounded-lg border border-gray-100 text-xs">
+                <Row label="Title" value={c.title} />
+                {c.subtitle && <Row label="Subtitle" value={c.subtitle} />}
+                {c.badgeText && <Row label="Badge" value={c.badgeText} />}
+                <Row label="Button" value={c.buttonText || "-"} />
+                <Row label="Opens" value={c.productId ? `Product ${c.productId}` : c.linkUrl || "-"} />
+              </dl>
+            </div>
+            <div>
+              <h3 className="mb-1 text-[10px] font-bold uppercase tracking-wide text-gray-500">Price</h3>
+              <dl className="divide-y divide-gray-100 rounded-lg border border-gray-100 text-xs">
+                <Row label="Price per day" value={money(c.pricePerDay)} />
+                <Row label={`Amount (${c.days} days)`} value={money(c.amount)} />
+                <Row label={`GST ${c.gstPercent}%`} value={money(c.gstAmount)} />
+                <Row label="Total" value={<b>{money(c.totalAmount)}</b>} />
+              </dl>
+              {c.holdExpiresAt && <p className="mt-2 text-xs text-gray-500">Slot held until {when(c.holdExpiresAt)}</p>}
+            </div>
+          </div>
+        )}
+
+        {tab === "payment" && (
+          paid ? (
+            <dl className="divide-y divide-gray-100 rounded-lg border border-gray-100 text-xs">
+              <Row label="Status" value={c.paymentStatus.replace("_", " ")} />
+              {c.paymentMethod && <Row label="Method" value={c.paymentMethod} />}
+              {c.paymentReference && <Row label="Reference" value={c.paymentReference} />}
+              {c.paidAmount != null && <Row label="Amount received" value={money(c.paidAmount)} />}
+              {c.paidAt && <Row label="Paid on" value={when(c.paidAt)} />}
+              {c.refundAmount != null && c.refundAmount > 0 && (
+                <Row label="Refund" value={`${money(c.refundAmount)} ${c.refundSettledAt ? `(paid, ref ${c.refundReference ?? "-"})` : "(due)"}`} />
+              )}
+            </dl>
+          ) : (
+            <p className="text-xs text-gray-500">No payment recorded yet. After you approve the request the seller pays offline, then use Record payment.</p>
+          )
+        )}
+
+        {tab === "history" && (
+          <ol className="max-h-56 space-y-1.5 overflow-y-auto border-l-2 border-purple-100 pl-3">
+            {c.events?.map((e, i) => (
+              <li key={i} className="text-[11px] leading-4 text-gray-600">
+                <span className="font-semibold text-gray-800">{e.fromStatus ? `${e.fromStatus} → ` : ""}{e.toStatus ?? "-"}</span>
+                {e.note ? ` · ${e.note}` : ""}
+                <div className="text-[10px] text-gray-400">{when(e.at)} · {e.actor} ({e.actorType})</div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+
+      <div className="rounded-b-3xl border-t border-gray-200 bg-gray-50 px-4 py-3">{actions}</div>
     </div>
   );
 }
@@ -381,87 +487,8 @@ function Requests({ notify, fail }: PanelProps) {
       </div>
 
       {open && (
-        <Modal onClose={() => { if (!dlg) setOpen(null); }} wide>
-          <header className="border-b border-gray-100 pb-4 pr-10">
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-xl font-bold text-[#4B0082]">{open.title}</h2>
-              <StatusBadge status={open.status} />
-            </div>
-            <p className="mt-1 text-sm text-gray-500">Request #{open.id} · submitted by {open.sellerName} ({open.sellerId})</p>
-          </header>
-
-          <div className="mt-5 grid items-start gap-6 md:grid-cols-5">
-            {/* Creative */}
-            <section className="md:col-span-2">
-              <h3 className={sectionTitle}>Ad preview</h3>
-              <div className="flex h-48 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
-                <img src={resolveImage(open.imageUrl)} alt={open.altText ?? ""} className="max-h-full max-w-full object-contain" />
-              </div>
-              <dl className={`${rows} mt-3`}>
-                <Row label="Title" value={open.title} />
-                {open.subtitle && <Row label="Subtitle" value={open.subtitle} />}
-                {open.badgeText && <Row label="Badge" value={open.badgeText} />}
-                <Row label="Button" value={open.buttonText || "-"} />
-                <Row label="Opens" value={open.productId ? `Product ${open.productId}` : open.linkUrl || "-"} />
-              </dl>
-            </section>
-
-            {/* Booking, price, payment */}
-            <div className="space-y-5 md:col-span-3">
-              <section>
-                <h3 className={sectionTitle}>Booking</h3>
-                <dl className={rows}>
-                  <Row label="Slot" value={open.slotName} />
-                  <Row label="Dates" value={`${open.startDate} → ${open.endDate} (${open.days} days)`} />
-                  {open.holdExpiresAt && <Row label="Slot held until" value={when(open.holdExpiresAt)} />}
-                </dl>
-              </section>
-
-              <section>
-                <h3 className={sectionTitle}>Price</h3>
-                <dl className={rows}>
-                  <Row label="Price per day" value={money(open.pricePerDay)} />
-                  <Row label={`Amount (${open.days} days)`} value={money(open.amount)} />
-                  <Row label={`GST ${open.gstPercent}%`} value={money(open.gstAmount)} />
-                </dl>
-                <div className="mt-2 flex items-center justify-between rounded-lg bg-purple-50 px-3 py-2">
-                  <span className="text-sm font-semibold text-[#4B0082]">Total to pay</span>
-                  <span className="text-base font-bold text-[#4B0082]">{money(open.totalAmount)}</span>
-                </div>
-              </section>
-
-              <section>
-                <h3 className={sectionTitle}>Payment</h3>
-                <dl className={rows}>
-                  <Row label="Status" value={open.paymentStatus.replace("_", " ")} />
-                  {open.paymentMethod && <Row label="Method" value={open.paymentMethod} />}
-                  {open.paymentReference && <Row label="Reference" value={open.paymentReference} />}
-                  {open.paidAt && <Row label="Paid on" value={when(open.paidAt)} />}
-                  {open.refundAmount != null && open.refundAmount > 0 && (
-                    <Row label="Refund" value={`${money(open.refundAmount)} ${open.refundSettledAt ? `(paid, ref ${open.refundReference ?? "-"})` : "(due)"}`} />
-                  )}
-                </dl>
-              </section>
-            </div>
-          </div>
-
-          {open.adminNote && <p className="mt-5 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800"><b>Note to seller:</b> {open.adminNote}</p>}
-          {open.rejectionReason && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"><b>Rejected:</b> {open.rejectionReason}</p>}
-
-          <div className="mt-5 border-t border-gray-100 pt-4">{actions(open)}</div>
-
-          <section className="mt-5">
-            <h3 className={sectionTitle}>History</h3>
-            <ol className="space-y-2 border-l-2 border-purple-100 pl-4">
-              {open.events?.map((e, i) => (
-                <li key={i} className="text-xs text-gray-600">
-                  <span className="font-semibold text-gray-800">{e.fromStatus ? `${e.fromStatus} → ` : ""}{e.toStatus ?? "-"}</span>
-                  {e.note ? ` · ${e.note}` : ""}
-                  <div className="text-gray-400">{when(e.at)} · {e.actor} ({e.actorType})</div>
-                </li>
-              ))}
-            </ol>
-          </section>
+        <Modal onClose={() => { if (!dlg) setOpen(null); }} compact>
+          <RequestDetail key={open.id} c={open} actions={actions(open)} />
         </Modal>
       )}
       {dlg && dialog && (
