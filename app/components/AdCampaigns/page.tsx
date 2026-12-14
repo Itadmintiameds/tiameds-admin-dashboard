@@ -248,15 +248,15 @@ function Requests({ notify, fail }: PanelProps) {
             </div>
             <button className={btn} onClick={() => setOpen(null)}>Close</button>
           </div>
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <div className="mt-4 grid items-start gap-6 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
             <div>
-              <img src={resolveImage(open.imageUrl)} alt={open.altText ?? ""} className="w-full rounded-xl bg-gray-100 object-cover" />
+              <img src={resolveImage(open.imageUrl)} alt={open.altText ?? ""} className="max-h-64 w-full rounded-xl bg-gray-100 object-contain" />
               {open.subtitle && <p className="mt-2 text-sm">{open.subtitle}</p>}
               <p className="mt-1 text-xs text-gray-500">Opens: {open.productId ? `product ${open.productId}` : open.linkUrl}</p>
               {open.adminNote && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Note: {open.adminNote}</p>}
               {open.rejectionReason && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">Rejected: {open.rejectionReason}</p>}
             </div>
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+            <dl className="grid max-w-md grid-cols-[auto_1fr] content-start gap-x-6 gap-y-2 text-sm [&>dd]:text-right">
               <dt className="text-gray-500">Price / day</dt><dd>{money(open.pricePerDay)}</dd>
               <dt className="text-gray-500">Amount ({open.days} days)</dt><dd>{money(open.amount)}</dd>
               <dt className="text-gray-500">GST {open.gstPercent}%</dt><dd>{money(open.gstAmount)}</dd>
