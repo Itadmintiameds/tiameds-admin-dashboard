@@ -177,18 +177,27 @@ export default function AdCardsPage() {
   };
 
   const [moving, setMoving] = useState(false);
-  /** Moves a card one place up or down in the full list (all cards, not just this page) and saves the new order. */
-  const move = async (ad: AdBanner, delta: -1 | 1) => {
+  const [dragId, setDragId] = useState<number | null>(null);
+  const [overId, setOverId] = useState<number | null>(null);
+  const [editingPos, setEditingPos] = useState<number | null>(null);
+  // The order always applies to the whole list, so it can only be changed while nothing is filtered out.
+  const canReorder = statusFilter === "all" && !query.trim();
+
+  /** Moves a card to a 1-based position in the full list. The screen updates at once and rolls back if the save fails. */
+  const moveTo = async (ad: AdBanner, position: number) => {
     const from = ads.indexOf(ad);
-    const to = from + delta;
-    if (from < 0 || to < 0 || to >= ads.length) return;
-    const ids = ads.map((a) => a.id);
-    [ids[from], ids[to]] = [ids[to], ids[from]];
+    const to = Math.max(0, Math.min(ads.length - 1, position - 1));
+    if (from < 0 || from === to || moving) return;
+    const next = [...ads];
+    next.splice(to, 0, next.splice(from, 1)[0]);
+    const before = ads;
+    setAds(next);
     setMoving(true);
     try {
-      setAds(await reorderAds(ids));
+      setAds(await reorderAds(next.map((a) => a.id)));
       notify("ok", `Moved "${ad.title}" to position ${to + 1}`);
     } catch (error) {
+      setAds(before);
       notify("error", adErrorMessage(error, "Could not change the order"));
       await load();
     } finally {
@@ -418,14 +427,42 @@ export default function AdCardsPage() {
                           {paged.map((ad) => {
                             const live = ad.active !== false;
                             return (
-                              <tr key={ad.id} className="hover:bg-purple-50/40">
+                              <tr
+                                key={ad.id}
+                                onDragOver={(e) => { if (dragId !== null && dragId !== ad.id) { e.preventDefault(); setOverId(ad.id); } }}
+                                onDrop={(e) => {
+                                  e.preventDefault();
+                                  const dragged = ads.find((x) => x.id === dragId);
+                                  setDragId(null);
+                                  setOverId(null);
+                                  if (dragged) void moveTo(dragged, ads.indexOf(ad) + 1);
+                                }}
+                                className={`hover:bg-purple-50/40 ${dragId === ad.id ? "opacity-40" : ""} ${overId === ad.id && dragId !== null ? (ads.findIndex((x) => x.id === dragId) > ads.indexOf(ad) ? "shadow-[inset_0_3px_0_0_#7c3aed]" : "shadow-[inset_0_-3px_0_0_#7c3aed]") : ""}`}
+                              >
                                 <td className="px-4 py-3 font-semibold text-gray-700">
-                                  <div className="flex items-center gap-1.5">
-                                    <span>#{ads.indexOf(ad) + 1}</span>
-                                    <span className="flex flex-col">
-                                      <button type="button" aria-label={`Move ${ad.title} up`} title="Move up" disabled={moving || ads.indexOf(ad) === 0} onClick={() => void move(ad, -1)} className="rounded px-1 text-[10px] leading-3 text-[#4B0082] hover:bg-purple-100 disabled:opacity-25">▲</button>
-                                      <button type="button" aria-label={`Move ${ad.title} down`} title="Move down" disabled={moving || ads.indexOf(ad) === ads.length - 1} onClick={() => void move(ad, 1)} className="rounded px-1 text-[10px] leading-3 text-[#4B0082] hover:bg-purple-100 disabled:opacity-25">▼</button>
-                                    </span>
+                                  <div className="flex items-center gap-2">
+                                    <span
+                                      draggable={canReorder && !moving}
+                                      onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(ad.id)); setDragId(ad.id); }}
+                                      onDragEnd={() => { setDragId(null); setOverId(null); }}
+                                      title={canReorder ? "Drag to change the position" : "Clear the filter and search to change the order"}
+                                      aria-label="Drag to reorder"
+                                      className={`select-none text-base leading-none ${canReorder ? "cursor-grab text-[#4B0082] active:cursor-grabbing" : "cursor-not-allowed text-gray-300"}`}
+                                    >⠿</span>
+                                    {editingPos === ad.id ? (
+                                      <input
+                                        type="number" min={1} max={ads.length} autoFocus defaultValue={ads.indexOf(ad) + 1}
+                                        aria-label="Move to position"
+                                        onBlur={() => setEditingPos(null)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Escape") setEditingPos(null);
+                                          if (e.key === "Enter") { const n = Number(e.currentTarget.value); setEditingPos(null); if (Number.isFinite(n)) void moveTo(ad, n); }
+                                        }}
+                                        className="w-14 rounded-md border border-purple-300 px-1 py-0.5 text-sm outline-none focus:ring-2 focus:ring-purple-200"
+                                      />
+                                    ) : (
+                                      <button type="button" disabled={!canReorder || moving} onClick={() => setEditingPos(ad.id)} title={canReorder ? "Click to type a position" : "Clear the filter and search to change the order"} className="rounded px-1 hover:bg-purple-100 disabled:hover:bg-transparent">#{ads.indexOf(ad) + 1}</button>
+                                    )}
                                   </div>
                                 </td>
                                 <td className="px-4 py-3">
