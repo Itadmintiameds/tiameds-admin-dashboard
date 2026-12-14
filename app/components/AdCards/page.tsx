@@ -137,7 +137,7 @@ export default function AdCardsPage() {
   // A paid seller ad is edited in this same form, but only its creative; dates and price stay as booked.
   const [paid, setPaid] = useState<AdCampaign | null>(null);
   const [reason, setReason] = useState("");
-  const [formTab, setFormTab] = useState<"edit" | "payment">("edit");
+  const [formTab, setFormTab] = useState<"edit" | "payment" | "history">("edit");
   const [deleting, setDeleting] = useState<{ ad: AdBanner; campaign: AdCampaign } | null>(null);
   const [deleteReason, setDeleteReason] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -382,7 +382,7 @@ export default function AdCardsPage() {
                       <h2 className="text-base font-bold text-[#4B0082]">Paid ad: {paid.title}</h2>
                       <p className="text-xs text-gray-500">From {paid.sellerName} · booked {paid.startDate} → {paid.endDate} · the dates and price stay as paid</p>
                       <div className="mt-2 flex gap-4 border-b border-gray-200" role="tablist">
-                        {([["edit", "Edit ad"], ["payment", "Payment & history"]] as const).map(([key, label]) => (
+                        {([["edit", "Edit ad"], ["payment", "Payment"], ["history", `History (${paid.events?.length ?? 0})`]] as const).map(([key, label]) => (
                           <button key={key} type="button" role="tab" aria-selected={formTab === key} onClick={() => setFormTab(key)}
                             className={`-mb-px border-b-2 pb-2 text-xs font-semibold ${formTab === key ? "border-[#4B0082] text-[#4B0082]" : "border-transparent text-gray-500 hover:text-gray-800"}`}>
                             {label}
@@ -391,24 +391,24 @@ export default function AdCardsPage() {
                       </div>
                     </div>
                   )}
-                  {paid && formTab === "payment" ? (
+                  {paid && formTab !== "edit" ? (
                     <div className="space-y-3 text-xs">
-                      <dl className="divide-y divide-gray-100 rounded-lg border border-gray-100">
-                        {[
-                          ["Payment status", paid.paymentStatus.replace("_", " ")],
-                          ["Method", paid.paymentMethod ?? "-"],
-                          ["Reference", paid.paymentReference ?? "-"],
-                          ["Amount received", money(paid.paidAmount ?? paid.totalAmount)],
-                          ["Total (incl. GST)", money(paid.totalAmount)],
-                          ["Paid on", whenFull(paid.paidAt)],
-                          ...(paid.refundAmount ? [["Refund", `${money(paid.refundAmount)} ${paid.refundSettledAt ? "(paid)" : "(due)"}`]] : []),
-                        ].map(([k, v]) => (
-                          <div key={k} className="flex justify-between gap-4 px-3 py-1.5"><dt className="text-gray-500">{k}</dt><dd className="text-right font-medium text-gray-900">{v}</dd></div>
-                        ))}
-                      </dl>
-                      <div>
-                        <h3 className="mb-1 text-[10px] font-bold uppercase tracking-wide text-gray-500">History</h3>
-                        <ol className="max-h-44 space-y-1.5 overflow-y-auto border-l-2 border-purple-100 pl-3">
+                      {formTab === "payment" ? (
+                        <dl className="divide-y divide-gray-100 rounded-lg border border-gray-100">
+                          {[
+                            ["Payment status", paid.paymentStatus.replace("_", " ")],
+                            ["Method", paid.paymentMethod ?? "-"],
+                            ["Reference", paid.paymentReference ?? "-"],
+                            ["Amount received", money(paid.paidAmount ?? paid.totalAmount)],
+                            ["Total (incl. GST)", money(paid.totalAmount)],
+                            ["Paid on", whenFull(paid.paidAt)],
+                            ...(paid.refundAmount ? [["Refund", `${money(paid.refundAmount)} ${paid.refundSettledAt ? "(paid)" : "(due)"}`]] : []),
+                          ].map(([k, v]) => (
+                            <div key={k} className="flex justify-between gap-4 px-3 py-1.5"><dt className="text-gray-500">{k}</dt><dd className="text-right font-medium text-gray-900">{v}</dd></div>
+                          ))}
+                        </dl>
+                      ) : (
+                        <ol className="max-h-64 space-y-1.5 overflow-y-auto border-l-2 border-purple-100 pl-3">
                           {paid.events?.map((e, i) => (
                             <li key={i} className="text-[11px] leading-4 text-gray-600">
                               <span className="font-semibold text-gray-800">{e.fromStatus ? `${e.fromStatus} → ` : ""}{e.toStatus ?? "-"}</span>{e.note ? ` · ${e.note}` : ""}
@@ -416,7 +416,7 @@ export default function AdCardsPage() {
                             </li>
                           ))}
                         </ol>
-                      </div>
+                      )}
                       <div className="flex justify-end border-t border-gray-100 pt-3">
                         <button type="button" onClick={() => setFormTab("edit")} className="rounded-xl border border-gray-200 bg-white px-4 py-1.5 text-xs text-gray-700 hover:bg-gray-50">Back to edit</button>
                       </div>
