@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import TopHeader from "@/app/components/TopHeader";
 import Sidebar from "@/app/components/Sidebar";
+import Modal from "@/app/components/AdModal";
 import {
   AdBanner,
   AdBannerInput,
@@ -18,6 +19,9 @@ import {
   updateAd,
   uploadAdImage,
   reorderAds,
+  getCampaign,
+  campaignAction,
+  type AdCampaign,
 } from "@/app/lib/adsApi";
 
 const EMPTY_FORM: AdBannerInput = {
@@ -128,6 +132,11 @@ export default function AdCardsPage() {
   const [editingId, setEditingId] = useState<number | "new" | null>(null);
   const [form, setForm] = useState<AdBannerInput>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  // A paid seller ad is edited in this same form, but only its creative; dates and price stay as booked.
+  const [paid, setPaid] = useState<AdCampaign | null>(null);
+  const [reason, setReason] = useState("");
+  const [deleting, setDeleting] = useState<{ ad: AdBanner; campaign: AdCampaign } | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
   const [uploading, setUploading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -181,10 +190,46 @@ export default function AdCardsPage() {
     setEditingId("new");
     setMessage(null);
   };
-  const startEdit = (ad: AdBanner) => {
+  const startEdit = async (ad: AdBanner) => {
+    setMessage(null);
+    setPaid(null);
+    setReason("");
+    if (ad.campaignId) {
+      try {
+        setPaid(await getCampaign(ad.campaignId));
+      } catch (error) {
+        notify("error", adErrorMessage(error, "Could not open this paid ad"));
+        return;
+      }
+    }
     setForm(toForm(ad));
     setEditingId(ad.id);
-    setMessage(null);
+  };
+
+  const askDelete = async (ad: AdBanner) => {
+    if (!ad.campaignId) return void remove(ad);
+    try {
+      setDeleteReason("");
+      setDeleting({ ad, campaign: await getCampaign(ad.campaignId) });
+    } catch (error) {
+      notify("error", adErrorMessage(error, "Could not open this paid ad"));
+    }
+  };
+
+  const confirmDeletePaid = async () => {
+    if (!deleting) return;
+    if (!deleteReason.trim()) return notify("error", "Enter a reason");
+    setSaving(true);
+    try {
+      await campaignAction(deleting.campaign.id, "takedown", { reason: deleteReason.trim(), refundAmount: null });
+      notify("ok", "Ad deleted. The seller's refund for the unused days is now due.");
+      setDeleting(null);
+      await load();
+    } catch (error) {
+      notify("error", adErrorMessage(error, "Could not delete"));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const onUpload = async (file: File | undefined) => {
@@ -206,8 +251,23 @@ export default function AdCardsPage() {
     if (!form.title.trim()) return notify("error", "Title is required");
     if (!form.imageUrl.trim()) return notify("error", "Add an image (upload one or paste a URL)");
     if (!form.productId.trim() && !form.linkUrl.trim()) return notify("error", "Enter a product ID or a link URL");
+    if (paid && !reason.trim()) {
+      return notify("error", "Enter a reason for the change");
+    }
     setSaving(true);
     try {
+      if (paid) {
+        await campaignAction(paid.id, "creative", {
+          title: form.title, subtitle: form.subtitle, badgeText: form.badgeText, buttonText: form.buttonText, altText: form.altText,
+          imageUrl: form.imageUrl, productId: form.productId.trim() || null, linkUrl: form.linkUrl.trim() || null,
+          openInNewTab: form.openInNewTab, reason: reason.trim(), version: paid.version,
+        });
+        notify("ok", "Paid ad updated");
+        setEditingId(null);
+        setPaid(null);
+        await load();
+        return;
+      }
       if (editingId === "new") await createAd(form);
       else if (editingId !== null) await updateAd(editingId, form);
       notify("ok", editingId === "new" ? "Card created" : "Card updated");
@@ -312,9 +372,11 @@ export default function AdCardsPage() {
             {(
               <>
                 {editingId !== null && (
-                  <form onSubmit={save} className="bg-white rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.08)] p-8 grid gap-6 lg:grid-cols-[1fr_340px]">
+                  <Modal onClose={() => { setEditingId(null); setPaid(null); }} wide>
+                  <form onSubmit={save} className="grid gap-6 pr-6 lg:grid-cols-[1fr_340px]">
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <h2 className="text-lg font-bold text-[#4B0082] sm:col-span-2">{editingId === "new" ? "New card" : "Edit card"}</h2>
+                      <h2 className="text-lg font-bold text-[#4B0082] sm:col-span-2">{editingId === "new" ? "New card" : paid ? "Edit paid ad" : "Edit card"}</h2>
+                      {paid && <p className="-mt-2 text-xs text-gray-500 sm:col-span-2">Paid ad from {paid.sellerName}. You can correct its text, image and link. The booked dates ({paid.startDate} → {paid.endDate}) and the price stay as paid.</p>}
                       <div className="sm:col-span-2">
                         <label htmlFor="ad-title" className={lbl}>Title *</label>
                         <input id="ad-title" maxLength={120} value={form.title} onChange={(e) => set("title", e.target.value)} className={input} />
@@ -354,6 +416,8 @@ export default function AdCardsPage() {
                         <label htmlFor="ad-link" className={lbl}>Or link URL (used when no product ID)</label>
                         <input id="ad-link" placeholder="/search?q=paracetamol or https://..." value={form.linkUrl} onChange={(e) => set("linkUrl", e.target.value)} className={input} />
                       </div>
+                      {!paid && (
+                        <>
                       <div>
                         <label htmlFor="ad-order" className={lbl}>Display order</label>
                         <input id="ad-order" type="number" value={form.displayOrder} onChange={(e) => set("displayOrder", Number(e.target.value))} className={input} />
@@ -374,6 +438,21 @@ export default function AdCardsPage() {
                         <label htmlFor="ad-end" className={lbl}>Show until (optional, leave empty to show always)</label>
                         <input id="ad-end" type="datetime-local" value={form.endAt ?? ""} onChange={(e) => set("endAt", e.target.value || null)} className={input} />
                       </div>
+                        </>
+                      )}
+                      {paid && (
+                        <>
+                          <div className="flex items-end pb-2">
+                            <label className="flex items-center gap-2 text-sm text-gray-700">
+                              <input type="checkbox" checked={form.openInNewTab} onChange={(e) => set("openInNewTab", e.target.checked)} /> Open in new tab
+                            </label>
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label htmlFor="ad-reason" className={lbl}>Reason for the change * (kept in the history)</label>
+                            <textarea id="ad-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} className={input} />
+                          </div>
+                        </>
+                      )}
                       <div className="flex gap-2 sm:col-span-2">
                         <button type="submit" disabled={saving} className="rounded-xl bg-gradient-to-br from-[#6b21a8] to-[#7c3aed] px-6 py-2 text-sm font-semibold text-white disabled:opacity-50">
                           {saving ? "Saving..." : "Save card"}
@@ -405,9 +484,28 @@ export default function AdCardsPage() {
                       </div>
                     </div>
                   </form>
+                  </Modal>
                 )}
 
-                {editingId === null && (
+                {deleting && (
+                  <Modal onClose={() => setDeleting(null)}>
+                    <div className="pr-8">
+                      <h2 className="text-lg font-bold text-[#4B0082]">Delete paid ad</h2>
+                      <p className="mt-2 text-sm text-gray-600">
+                        &quot;{deleting.ad.title}&quot; from <b>{deleting.campaign.sellerName}</b> will be removed from the storefront immediately and the request closed.
+                        The seller is refunded for the unused days (a refund of {deleting.campaign.paymentStatus === "PAID" ? "the unused part of ₹" + deleting.campaign.totalAmount.toFixed(2) : "nothing, no payment was recorded"}). This cannot be undone.
+                      </p>
+                      <label htmlFor="del-reason" className={`${lbl} mt-4`}>Reason *</label>
+                      <textarea id="del-reason" rows={3} autoFocus value={deleteReason} onChange={(e) => setDeleteReason(e.target.value)} className={input} />
+                      <div className="mt-5 flex justify-end gap-2 border-t border-gray-100 pt-4">
+                        <button type="button" onClick={() => setDeleting(null)} className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
+                        <button type="button" disabled={saving} onClick={() => void confirmDeletePaid()} className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">{saving ? "Deleting..." : "Delete ad"}</button>
+                      </div>
+                    </div>
+                  </Modal>
+                )}
+
+                {(
                 <>
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                   {[
@@ -569,17 +667,8 @@ export default function AdCardsPage() {
                                 </td>
                                 <td className="px-4 py-3">
                                   <div className="flex justify-end gap-2">
-                                    {ad.campaignId ? (
-                                      <>
-                                        <a href={`/components/AdCampaigns?open=${ad.campaignId}`} className="rounded-lg border border-purple-200 px-3 py-1.5 text-xs font-semibold text-[#4B0082] hover:bg-purple-50">Edit</a>
-                                        <a href={`/components/AdCampaigns?open=${ad.campaignId}`} title="Opens the paid request, where the ad can be deleted with a refund" className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50">Delete</a>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <button type="button" onClick={() => startEdit(ad)} className="rounded-lg border border-purple-200 px-3 py-1.5 text-xs font-semibold text-[#4B0082] hover:bg-purple-50">Edit</button>
-                                        <button type="button" onClick={() => void remove(ad)} className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50">Delete</button>
-                                      </>
-                                    )}
+                                    <button type="button" onClick={() => void startEdit(ad)} className="rounded-lg border border-purple-200 px-3 py-1.5 text-xs font-semibold text-[#4B0082] hover:bg-purple-50">Edit</button>
+                                    <button type="button" onClick={() => void askDelete(ad)} className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50">Delete</button>
                                   </div>
                                 </td>
                               </tr>

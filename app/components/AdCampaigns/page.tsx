@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import TopHeader from "@/app/components/TopHeader";
+import Modal from "@/app/components/AdModal";
 import Sidebar from "@/app/components/Sidebar";
 import {
   AdCalendarRow,
@@ -46,27 +47,6 @@ const TABS: { key: Tab; label: string }[] = [
 const card = "rounded-3xl bg-white p-6 shadow-[0_10px_40px_rgba(0,0,0,0.08)]";
 const input = "w-full rounded-xl border border-purple-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-[#7c3aed] focus:ring-2 focus:ring-purple-100";
 const lbl = "mb-1 block text-xs font-semibold text-[#4B0082]";
-/** Centered popup: closes only with the blue X or Esc (clicking outside does nothing); the page behind does not scroll. */
-function Modal({ onClose, children, wide = false, z = "z-50" }: { onClose: () => void; children: React.ReactNode; wide?: boolean; z?: string }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKey);
-    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
-  }, [onClose]);
-  return (
-    <div className={`fixed inset-0 ${z} flex items-center justify-center bg-black/50 p-4`}>
-      <div role="dialog" aria-modal="true" className={`relative max-h-[90vh] w-full overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl ${wide ? "max-w-4xl" : "max-w-2xl"}`}>
-        <button type="button" onClick={onClose} aria-label="Close" className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-white hover:bg-blue-700">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-        </button>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 const sectionTitle = "mb-2 text-xs font-bold uppercase tracking-wide text-gray-500";
 const rows = "divide-y divide-gray-100 rounded-lg border border-gray-100 text-sm";
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
