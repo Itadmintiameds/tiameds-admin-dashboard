@@ -7,8 +7,8 @@ export const dynamic = "force-dynamic";
 
 const TARGET = process.env.PHARMA_AGGREGATOR_API_ENDPOINT;
 
-// /admin/ads/** is guarded by product-service with a shared key. It is added HERE, on the server, so it never
-// reaches the browser bundle. Whatever the browser sent in that header is discarded.
+// Optional shared key for /admin/ads/** (product-service enforces it only if it has one configured). It is added
+// HERE, on the server, so it never reaches the browser bundle. Whatever the browser sent in that header is discarded.
 const ADS_ADMIN_KEY = process.env.ADS_ADMIN_API_KEY;
 const ADMIN_KEY_HEADER = "x-admin-api-key";
 
@@ -27,10 +27,8 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
   DROP_REQUEST.forEach(h => headers.delete(h));
   headers.delete(ADMIN_KEY_HEADER);
   if (path[0] === "admin" && path[1] === "ads") {
-    if (!ADS_ADMIN_KEY) {
-      return Response.json({ message: "ADS_ADMIN_API_KEY is not set on the admin dashboard server" }, { status: 500 });
-    }
-    headers.set(ADMIN_KEY_HEADER, ADS_ADMIN_KEY);
+    // Optional: only sent when configured (product-service enforces it only when it has a key too).
+    if (ADS_ADMIN_KEY) headers.set(ADMIN_KEY_HEADER, ADS_ADMIN_KEY);
   }
 
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
