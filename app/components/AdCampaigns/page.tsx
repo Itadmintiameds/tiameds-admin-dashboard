@@ -204,7 +204,9 @@ function Requests({ notify, fail }: PanelProps) {
         <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} className="rounded-xl border border-purple-200 px-3 py-2 text-sm" aria-label="Status filter">
           {["SUBMITTED", "APPROVED", "SCHEDULED", "LIVE", "PAUSED", "CHANGES_REQUESTED", "EXPIRED", "REJECTED", "CANCELLED", "ALL"].map((s) => <option key={s} value={s}>{s === "ALL" ? "All statuses" : s.replace("_", " ")}</option>)}
         </select>
-        <input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="Search title, seller name or id" className={`${input} ml-auto max-w-sm`} />
+        <div className="ml-auto w-full sm:w-80">
+          <input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="Search title, seller name or id" aria-label="Search requests" className={input} />
+        </div>
       </div>
       <div className={`${card} overflow-x-auto p-0`}>
         <table className="w-full text-left text-sm">
