@@ -418,8 +418,8 @@ export default function AdCardsPage() {
                                 <td className="px-4 py-3 text-xs text-gray-500">
                                   {ad.startAt || ad.endAt ? (
                                     <>
-                                      {ad.startAt && <p>From {formatWhen(ad.startAt)}</p>}
-                                      {ad.endAt && <p>Until {formatWhen(ad.endAt)}</p>}
+                                      {ad.startAt && <p className="whitespace-nowrap">From {formatWhen(ad.startAt)}</p>}
+                                      {ad.endAt && <p className="whitespace-nowrap">Until {formatWhen(ad.endAt)}</p>}
                                     </>
                                   ) : (
                                     "Always"
@@ -441,7 +441,10 @@ export default function AdCardsPage() {
                                     {live ? "Active" : "Hidden"}
                                   </button>
                                   {ad.displayStatus && ad.displayStatus !== "HIDDEN" && (
-                                    <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${STATUS_STYLE[ad.displayStatus] ?? ""}`}>{ad.campaignId ? "Sponsored · " : ""}{ad.displayStatus}</span>
+                                    <span className="mt-1 flex flex-wrap items-center gap-1">
+                                      <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${STATUS_STYLE[ad.displayStatus] ?? ""}`}>{ad.displayStatus}</span>
+                                      {ad.campaignId && <span className="inline-block whitespace-nowrap rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-bold uppercase text-[#4B0082]">Sponsored</span>}
+                                    </span>
                                   )}
                                 </td>
                                 <td className="px-4 py-3">
