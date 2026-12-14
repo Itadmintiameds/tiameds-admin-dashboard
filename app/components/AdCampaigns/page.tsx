@@ -46,7 +46,7 @@ const TABS: { key: Tab; label: string }[] = [
 const card = "rounded-3xl bg-white p-6 shadow-[0_10px_40px_rgba(0,0,0,0.08)]";
 const input = "w-full rounded-xl border border-purple-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-[#7c3aed] focus:ring-2 focus:ring-purple-100";
 const lbl = "mb-1 block text-xs font-semibold text-[#4B0082]";
-/** Centered popup: closes on Esc, backdrop click or the blue X; the page behind does not scroll. */
+/** Centered popup: closes only with the blue X or Esc (clicking outside does nothing); the page behind does not scroll. */
 function Modal({ onClose, children, wide = false }: { onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -56,13 +56,24 @@ function Modal({ onClose, children, wide = false }: { onClose: () => void; child
     return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <div role="dialog" aria-modal="true" className={`relative max-h-[90vh] w-full overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl ${wide ? "max-w-4xl" : "max-w-2xl"}`}>
         <button type="button" onClick={onClose} aria-label="Close" className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-white hover:bg-blue-700">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
         {children}
       </div>
+    </div>
+  );
+}
+
+const sectionTitle = "mb-2 text-xs font-bold uppercase tracking-wide text-gray-500";
+const rows = "divide-y divide-gray-100 rounded-lg border border-gray-100 text-sm";
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 px-3 py-2">
+      <dt className="shrink-0 text-gray-500">{label}</dt>
+      <dd className="break-words text-right font-medium text-gray-900">{value}</dd>
     </div>
   );
 }
@@ -262,35 +273,86 @@ function Requests({ notify, fail }: PanelProps) {
 
       {open && (
         <Modal onClose={() => setOpen(null)} wide>
-          <div className="flex items-start justify-between gap-4 pr-10">
-            <div>
-              <h2 className="text-lg font-bold text-[#4B0082]">{open.title} <StatusBadge status={open.status} /></h2>
-              <p className="text-sm text-gray-500">{open.sellerName} · {open.slotName} · {open.startDate} → {open.endDate}</p>
+          <header className="border-b border-gray-100 pb-4 pr-10">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-xl font-bold text-[#4B0082]">{open.title}</h2>
+              <StatusBadge status={open.status} />
+            </div>
+            <p className="mt-1 text-sm text-gray-500">Request #{open.id} · submitted by {open.sellerName} ({open.sellerId})</p>
+          </header>
+
+          <div className="mt-5 grid items-start gap-6 md:grid-cols-5">
+            {/* Creative */}
+            <section className="md:col-span-2">
+              <h3 className={sectionTitle}>Ad preview</h3>
+              <div className="flex h-48 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
+                <img src={resolveImage(open.imageUrl)} alt={open.altText ?? ""} className="max-h-full max-w-full object-contain" />
+              </div>
+              <dl className={`${rows} mt-3`}>
+                <Row label="Title" value={open.title} />
+                {open.subtitle && <Row label="Subtitle" value={open.subtitle} />}
+                {open.badgeText && <Row label="Badge" value={open.badgeText} />}
+                <Row label="Button" value={open.buttonText || "-"} />
+                <Row label="Opens" value={open.productId ? `Product ${open.productId}` : open.linkUrl || "-"} />
+              </dl>
+            </section>
+
+            {/* Booking, price, payment */}
+            <div className="space-y-5 md:col-span-3">
+              <section>
+                <h3 className={sectionTitle}>Booking</h3>
+                <dl className={rows}>
+                  <Row label="Slot" value={open.slotName} />
+                  <Row label="Dates" value={`${open.startDate} → ${open.endDate} (${open.days} days)`} />
+                  {open.holdExpiresAt && <Row label="Slot held until" value={when(open.holdExpiresAt)} />}
+                </dl>
+              </section>
+
+              <section>
+                <h3 className={sectionTitle}>Price</h3>
+                <dl className={rows}>
+                  <Row label="Price per day" value={money(open.pricePerDay)} />
+                  <Row label={`Amount (${open.days} days)`} value={money(open.amount)} />
+                  <Row label={`GST ${open.gstPercent}%`} value={money(open.gstAmount)} />
+                </dl>
+                <div className="mt-2 flex items-center justify-between rounded-lg bg-purple-50 px-3 py-2">
+                  <span className="text-sm font-semibold text-[#4B0082]">Total to pay</span>
+                  <span className="text-base font-bold text-[#4B0082]">{money(open.totalAmount)}</span>
+                </div>
+              </section>
+
+              <section>
+                <h3 className={sectionTitle}>Payment</h3>
+                <dl className={rows}>
+                  <Row label="Status" value={open.paymentStatus.replace("_", " ")} />
+                  {open.paymentMethod && <Row label="Method" value={open.paymentMethod} />}
+                  {open.paymentReference && <Row label="Reference" value={open.paymentReference} />}
+                  {open.paidAt && <Row label="Paid on" value={when(open.paidAt)} />}
+                  {open.refundAmount != null && open.refundAmount > 0 && (
+                    <Row label="Refund" value={`${money(open.refundAmount)} ${open.refundSettledAt ? `(paid, ref ${open.refundReference ?? "-"})` : "(due)"}`} />
+                  )}
+                </dl>
+              </section>
             </div>
           </div>
-          <div className="mt-4 grid items-start gap-6 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-            <div>
-              <img src={resolveImage(open.imageUrl)} alt={open.altText ?? ""} className="max-h-64 w-full rounded-xl bg-gray-100 object-contain" />
-              {open.subtitle && <p className="mt-2 text-sm">{open.subtitle}</p>}
-              <p className="mt-1 text-xs text-gray-500">Opens: {open.productId ? `product ${open.productId}` : open.linkUrl}</p>
-              {open.adminNote && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Note: {open.adminNote}</p>}
-              {open.rejectionReason && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">Rejected: {open.rejectionReason}</p>}
-            </div>
-            <dl className="grid max-w-md grid-cols-[auto_1fr] content-start gap-x-6 gap-y-2 text-sm [&>dd]:text-right">
-              <dt className="text-gray-500">Price / day</dt><dd>{money(open.pricePerDay)}</dd>
-              <dt className="text-gray-500">Amount ({open.days} days)</dt><dd>{money(open.amount)}</dd>
-              <dt className="text-gray-500">GST {open.gstPercent}%</dt><dd>{money(open.gstAmount)}</dd>
-              <dt className="font-semibold">Total</dt><dd className="font-semibold">{money(open.totalAmount)}</dd>
-              <dt className="text-gray-500">Payment</dt><dd>{open.paymentStatus}{open.paymentReference ? ` · ${open.paymentReference}` : ""}</dd>
-              {open.holdExpiresAt && (<><dt className="text-gray-500">Slot held until</dt><dd>{when(open.holdExpiresAt)}</dd></>)}
-              {open.refundAmount != null && open.refundAmount > 0 && (<><dt className="text-gray-500">Refund</dt><dd>{money(open.refundAmount)} {open.refundSettledAt ? `(paid ${open.refundReference ?? ""})` : "(due)"}</dd></>)}
-            </dl>
-          </div>
-          <div className="mt-4">{actions(open)}</div>
-          <h3 className="mt-6 text-sm font-bold text-[#4B0082]">History</h3>
-          <ul className="mt-2 space-y-1 text-xs text-gray-600">
-            {open.events?.map((e, i) => <li key={i}>{when(e.at)} · {e.actor} ({e.actorType}) · {e.fromStatus ?? "-"} → {e.toStatus ?? "-"}{e.note ? ` · ${e.note}` : ""}</li>)}
-          </ul>
+
+          {open.adminNote && <p className="mt-5 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800"><b>Note to seller:</b> {open.adminNote}</p>}
+          {open.rejectionReason && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"><b>Rejected:</b> {open.rejectionReason}</p>}
+
+          <div className="mt-5 border-t border-gray-100 pt-4">{actions(open)}</div>
+
+          <section className="mt-5">
+            <h3 className={sectionTitle}>History</h3>
+            <ol className="space-y-2 border-l-2 border-purple-100 pl-4">
+              {open.events?.map((e, i) => (
+                <li key={i} className="text-xs text-gray-600">
+                  <span className="font-semibold text-gray-800">{e.fromStatus ? `${e.fromStatus} → ` : ""}{e.toStatus ?? "-"}</span>
+                  {e.note ? ` · ${e.note}` : ""}
+                  <div className="text-gray-400">{when(e.at)} · {e.actor} ({e.actorType})</div>
+                </li>
+              ))}
+            </ol>
+          </section>
         </Modal>
       )}
     </div>
