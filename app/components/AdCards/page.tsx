@@ -463,7 +463,7 @@ export default function AdCardsPage() {
                       </div>
                     </div>
 
-                    <div>
+                    <div className="lg:sticky lg:top-0 lg:self-start">
                       <p className={lbl}>Preview</p>
                       <div className="relative h-44 w-[320px] overflow-hidden rounded-2xl bg-gradient-to-br from-[#4B0082] to-[#7c3aed] shadow ring-1 ring-black/5">
                         {form.imageUrl && (
