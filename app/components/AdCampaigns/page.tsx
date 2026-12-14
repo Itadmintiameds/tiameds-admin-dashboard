@@ -238,6 +238,14 @@ function Requests({ notify, fail }: PanelProps) {
   }, [status, q, page, fail]);
   useEffect(() => { void load(); }, [load]);
 
+  // Opened from the Ad Cards page: /components/AdCampaigns?open=<id>
+  useEffect(() => {
+    const id = Number(new URLSearchParams(window.location.search).get("open"));
+    if (Number.isFinite(id) && id > 0) {
+      getCampaign(id).then(setOpen).catch((e) => fail(e, "Could not open request"));
+    }
+  }, [fail]);
+
   const show = async (id: number) => {
     try { setOpen(await getCampaign(id)); } catch (e) { fail(e, "Could not open request"); }
   };
@@ -258,7 +266,7 @@ function Requests({ notify, fail }: PanelProps) {
     }
   };
 
-  type Dlg = { kind: "changes" | "reject" | "payment" | "pause" | "takedown" | "refund"; c: AdCampaign };
+  type Dlg = { kind: "changes" | "reject" | "payment" | "pause" | "takedown" | "refund" | "edit"; c: AdCampaign };
   const [dlg, setDlg] = useState<Dlg | null>(null);
 
   const dialogFor = (d: Dlg) => {
@@ -290,8 +298,22 @@ function Requests({ notify, fail }: PanelProps) {
             { name: "amount", label: "Amount received (₹)", type: "number" as const, required: true, value: String(c.totalAmount) },
           ],
           run: (v: Record<string, string>) => done("payment", { method: v.method, reference: v.reference, amount: Number(v.amount) }, "Payment recorded. The ad is scheduled.")() };
+      case "edit":
+        return { title: "Edit ad", intro: "Correct the ad's text, image or link. The booked slot, dates and price stay exactly as paid. The change shows on the storefront within about 30 seconds.", submitLabel: "Save changes", danger: false,
+          fields: [
+            { name: "title", label: "Title", required: true, value: c.title },
+            { name: "subtitle", label: "Subtitle", value: c.subtitle ?? "" },
+            { name: "badgeText", label: "Badge", value: c.badgeText ?? "" },
+            { name: "buttonText", label: "Button text", value: c.buttonText ?? "" },
+            { name: "altText", label: "Image description", value: c.altText ?? "" },
+            { name: "imageUrl", label: "Image URL", required: true, value: c.imageUrl, help: "Must be the seller's own uploaded image or one uploaded by an admin." },
+            { name: "productId", label: "Product ID the ad opens", value: c.productId ?? "" },
+            { name: "linkUrl", label: "Or link URL (used when no product)", value: c.linkUrl ?? "" },
+            { name: "reason", label: "Reason for the edit (kept in the history)", type: "textarea" as const, required: true },
+          ],
+          run: (v: Record<string, string>) => done("creative", { ...v, productId: v.productId || null, linkUrl: v.linkUrl || null, openInNewTab: false, version: c.version }, "Ad updated")() };
       case "takedown":
-        return { title: "Take down ad", intro: "The ad stops immediately and the seller is refunded for the unused days.", submitLabel: "Take down", danger: true,
+        return { title: "Delete ad", intro: "The ad is removed from the storefront immediately and the request is closed. The seller is refunded for the unused days. This cannot be undone.", submitLabel: "Delete ad", danger: true,
           fields: [
             { name: "reason", label: "Reason", type: "textarea" as const, required: true },
             { name: "refund", label: "Refund amount (₹), optional", type: "number" as const, help: "Leave empty to refund the unused days automatically (pro-rata, including GST)." },
@@ -323,8 +345,11 @@ function Requests({ notify, fail }: PanelProps) {
         <button className={btn} disabled={busy} onClick={() => setDlg({ kind: "pause", c })}>Pause</button>
       )}
       {c.status === "PAUSED" && <button className={btn} disabled={busy} onClick={() => void act(c, "resume", undefined, "Resumed")}>Resume</button>}
+      {["APPROVED", "SCHEDULED", "LIVE", "PAUSED"].includes(c.status) && (
+        <button className={btn} disabled={busy} onClick={() => setDlg({ kind: "edit", c })}>Edit ad</button>
+      )}
       {["SCHEDULED", "LIVE", "PAUSED"].includes(c.status) && (
-        <button className={btnDanger} disabled={busy} onClick={() => setDlg({ kind: "takedown", c })}>Take down</button>
+        <button className={btnDanger} disabled={busy} onClick={() => setDlg({ kind: "takedown", c })}>Delete ad</button>
       )}
       {c.refundAmount != null && c.refundAmount > 0 && !c.refundSettledAt && (
         <button className={btnPrimary} disabled={busy} onClick={() => setDlg({ kind: "refund", c })}>Mark refund as paid</button>

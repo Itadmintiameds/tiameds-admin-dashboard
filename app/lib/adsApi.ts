@@ -214,7 +214,7 @@ export const searchCampaigns = async (f: CampaignFilter): Promise<PageResult<AdC
   (await client().get("/campaigns", { params: f })).data?.data;
 export const getCampaign = async (id: number): Promise<AdCampaign> => (await client().get(`/campaigns/${id}`)).data?.data;
 
-type CampaignAction = "approve" | "reject" | "request-changes" | "payment" | "pause" | "resume" | "takedown" | "refund-settled";
+type CampaignAction = "approve" | "reject" | "request-changes" | "payment" | "pause" | "resume" | "takedown" | "refund-settled" | "creative";
 export const campaignAction = async (id: number, action: CampaignAction, body?: Record<string, unknown>): Promise<AdCampaign> =>
   (await client().post(`/campaigns/${id}/${action}`, body ?? {})).data?.data;
 
