@@ -283,11 +283,11 @@ export default function AdCardsPage() {
                         </label>
                       </div>
                       <div>
-                        <label htmlFor="ad-start" className={lbl}>Show from (optional)</label>
+                        <label htmlFor="ad-start" className={lbl}>Show from (optional, leave empty to start now)</label>
                         <input id="ad-start" type="datetime-local" value={form.startAt ?? ""} onChange={(e) => set("startAt", e.target.value || null)} className={input} />
                       </div>
                       <div>
-                        <label htmlFor="ad-end" className={lbl}>Show until (optional)</label>
+                        <label htmlFor="ad-end" className={lbl}>Show until (optional, leave empty to show always)</label>
                         <input id="ad-end" type="datetime-local" value={form.endAt ?? ""} onChange={(e) => set("endAt", e.target.value || null)} className={input} />
                       </div>
                       <div className="flex gap-2 sm:col-span-2">
@@ -454,10 +454,14 @@ export default function AdCardsPage() {
                                   )}
                                 </td>
                                 <td className="px-4 py-3">
-                                  <div className="flex justify-end gap-2">
-                                    <button type="button" onClick={() => startEdit(ad)} className="rounded-lg border border-purple-200 px-3 py-1.5 text-xs font-semibold text-[#4B0082] hover:bg-purple-50">Edit</button>
-                                    <button type="button" onClick={() => void remove(ad)} className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50">Delete</button>
-                                  </div>
+                                  {ad.campaignId ? (
+                                    <p className="text-right text-xs text-gray-500">Paid seller ad.<br />Manage it in <a href="/components/AdCampaigns" className="font-semibold text-[#4B0082] underline">Seller Ads</a>.</p>
+                                  ) : (
+                                    <div className="flex justify-end gap-2">
+                                      <button type="button" onClick={() => startEdit(ad)} className="rounded-lg border border-purple-200 px-3 py-1.5 text-xs font-semibold text-[#4B0082] hover:bg-purple-50">Edit</button>
+                                      <button type="button" onClick={() => void remove(ad)} className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50">Delete</button>
+                                    </div>
+                                  )}
                                 </td>
                               </tr>
                             );
