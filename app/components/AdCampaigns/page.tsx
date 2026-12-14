@@ -182,7 +182,7 @@ export default function AdCampaignsPage() {
       <div className="flex-1 ml-64 flex flex-col min-h-screen relative">
         <TopHeader onLogout={() => router.push("/")} />
         <main className="flex-1 bg-[#F7F2FB] px-5 pb-10 pt-10 overflow-y-auto">
-          <div className="max-w-[72rem] mx-auto space-y-6">
+          <div className="w-full space-y-6">
             <div className={card}>
               <h1 className="text-3xl font-bold text-[#2D0066]">Seller Ads</h1>
               <p className="mt-1 text-sm text-gray-500">Review seller ad requests, record payments, manage slots and prices, and see what the ads earn.</p>

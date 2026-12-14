@@ -190,7 +190,7 @@ export default function AdCardsPage() {
       <div className="flex-1 ml-64 flex flex-col min-h-screen relative">
         <TopHeader onLogout={() => router.push("/")} />
         <main className="flex-1 bg-[#F7F2FB] px-5 pb-10 pt-10 overflow-y-auto">
-          <div className="max-w-[72rem] mx-auto space-y-6">
+          <div className="w-full space-y-6">
             <div className="bg-white rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.08)] px-8 py-6 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h1 className="text-3xl font-bold text-[#2D0066]">Landing Page Ad Cards</h1>
