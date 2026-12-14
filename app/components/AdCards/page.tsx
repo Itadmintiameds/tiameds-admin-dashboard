@@ -430,7 +430,7 @@ export default function AdCardsPage() {
                 ) : (
                   <>
                   <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-3 shadow-[0_6px_24px_rgba(0,0,0,0.06)]">
-                    <div className="relative min-w-[220px] flex-1 sm:max-w-md">
+                    <div className="relative min-w-[240px] flex-1">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
                       <input
                         type="search"
@@ -441,6 +441,7 @@ export default function AdCardsPage() {
                         className={`${input} h-10 pl-9`}
                       />
                     </div>
+                    <div className="ml-auto flex flex-wrap items-center gap-2">
                     <FilterMenu label="Status" value={statusFilter} onChange={(v) => { setStatusFilter(v as typeof statusFilter); setPage(1); }}
                       options={[["all", "All"], ["live", "Live"], ["scheduled", "Scheduled"], ["expired", "Expired"], ["hidden", "Hidden"]]} />
                     <FilterMenu label="Type" value={typeFilter} onChange={(v) => { setTypeFilter(v as typeof typeFilter); setPage(1); }}
@@ -458,7 +459,7 @@ export default function AdCardsPage() {
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
                       </button>
                     )}
-                    <p className="ml-auto text-xs text-gray-500">{visible.length} of {ads.length} cards</p>
+                    </div>
                   </div>
 
                   {visible.length === 0 ? (
