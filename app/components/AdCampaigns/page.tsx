@@ -47,7 +47,7 @@ const card = "rounded-3xl bg-white p-6 shadow-[0_10px_40px_rgba(0,0,0,0.08)]";
 const input = "w-full rounded-xl border border-purple-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-[#7c3aed] focus:ring-2 focus:ring-purple-100";
 const lbl = "mb-1 block text-xs font-semibold text-[#4B0082]";
 /** Centered popup: closes only with the blue X or Esc (clicking outside does nothing); the page behind does not scroll. */
-function Modal({ onClose, children, wide = false }: { onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+function Modal({ onClose, children, wide = false, z = "z-50" }: { onClose: () => void; children: React.ReactNode; wide?: boolean; z?: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     const prev = document.body.style.overflow;
@@ -56,7 +56,7 @@ function Modal({ onClose, children, wide = false }: { onClose: () => void; child
     return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className={`fixed inset-0 ${z} flex items-center justify-center bg-black/50 p-4`}>
       <div role="dialog" aria-modal="true" className={`relative max-h-[90vh] w-full overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl ${wide ? "max-w-4xl" : "max-w-2xl"}`}>
         <button type="button" onClick={onClose} aria-label="Close" className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-white hover:bg-blue-700">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -75,6 +75,68 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
       <dt className="shrink-0 text-gray-500">{label}</dt>
       <dd className="break-words text-right font-medium text-gray-900">{value}</dd>
     </div>
+  );
+}
+
+type DialogField = {
+  name: string;
+  label: string;
+  type?: "text" | "textarea" | "number" | "select";
+  required?: boolean;
+  placeholder?: string;
+  help?: string;
+  value?: string;
+  options?: string[];
+};
+
+/** A proper form in a popup, used instead of browser prompt() boxes. */
+function ActionDialog({ title, intro, fields, submitLabel, danger = false, busy = false, onSubmit, onCancel }: {
+  title: string;
+  intro?: React.ReactNode;
+  fields: DialogField[];
+  submitLabel: string;
+  danger?: boolean;
+  busy?: boolean;
+  onSubmit: (values: Record<string, string>) => void;
+  onCancel: () => void;
+}) {
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.name, f.value ?? f.options?.[0] ?? ""])));
+  const set = (k: string, v: string) => setValues((x) => ({ ...x, [k]: v }));
+  return (
+    <Modal onClose={onCancel} z="z-[60]">
+      <form
+        className="pr-8"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit(Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()])));
+        }}
+      >
+        <h2 className="text-lg font-bold text-[#4B0082]">{title}</h2>
+        {intro && <div className="mt-2 text-sm text-gray-600">{intro}</div>}
+        <div className="mt-4 space-y-4">
+          {fields.map((f, i) => (
+            <div key={f.name}>
+              <label className={lbl} htmlFor={`dlg-${f.name}`}>{f.label}{f.required ? " *" : ""}</label>
+              {f.type === "textarea" ? (
+                <textarea id={`dlg-${f.name}`} rows={3} required={f.required} autoFocus={i === 0} placeholder={f.placeholder} value={values[f.name]} onChange={(e) => set(f.name, e.target.value)} className={input} />
+              ) : f.type === "select" ? (
+                <select id={`dlg-${f.name}`} value={values[f.name]} onChange={(e) => set(f.name, e.target.value)} className={input}>
+                  {f.options?.map((o) => <option key={o}>{o}</option>)}
+                </select>
+              ) : (
+                <input id={`dlg-${f.name}`} type={f.type === "number" ? "number" : "text"} step={f.type === "number" ? "0.01" : undefined} min={f.type === "number" ? "0" : undefined}
+                  required={f.required} autoFocus={i === 0} placeholder={f.placeholder} value={values[f.name]} onChange={(e) => set(f.name, e.target.value)} className={input} />
+              )}
+              {f.help && <p className="mt-1 text-xs text-gray-500">{f.help}</p>}
+            </div>
+          ))}
+        </div>
+        <div className="mt-6 flex justify-end gap-2 border-t border-gray-100 pt-4">
+          <button type="button" className={btn} onClick={onCancel}>Cancel</button>
+          <button className={danger ? "rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50" : btnPrimary} disabled={busy}>{busy ? "Working..." : submitLabel}</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -181,51 +243,85 @@ function Requests({ notify, fail }: PanelProps) {
       setOpen(await campaignAction(c.id, action, body));
       notify("ok", done);
       await load();
+      return true;
     } catch (e) {
       fail(e, "Action failed");
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
-  const askReason = (text: string) => window.prompt(text)?.trim() || null;
+  type Dlg = { kind: "changes" | "reject" | "payment" | "pause" | "takedown" | "refund"; c: AdCampaign };
+  const [dlg, setDlg] = useState<Dlg | null>(null);
+
+  const dialogFor = (d: Dlg) => {
+    const { c } = d;
+    const done = (action: Parameters<typeof campaignAction>[1], body: Record<string, unknown>, msg: string) => async () => {
+      // Keep the form open when the server refuses (wrong amount, duplicate reference...) so nothing has to be retyped.
+      if (await act(c, action, body, msg)) setDlg(null);
+    };
+    switch (d.kind) {
+      case "changes":
+        return { title: "Request changes", intro: "The seller will see this message and can edit and resubmit the request.", submitLabel: "Send to seller", danger: false,
+          fields: [{ name: "reason", label: "What should the seller change?", type: "textarea" as const, required: true }],
+          run: (v: Record<string, string>) => done("request-changes", { reason: v.reason }, "Sent back to the seller")() };
+      case "reject":
+        return { title: "Reject request", intro: "The seller will see this reason. A rejected request cannot be edited again.", submitLabel: "Reject request", danger: true,
+          fields: [{ name: "reason", label: "Reason (shown to the seller)", type: "textarea" as const, required: true }],
+          run: (v: Record<string, string>) => done("reject", { reason: v.reason }, "Rejected")() };
+      case "pause":
+        return { title: "Pause ad", intro: "The ad stops showing on the storefront until you resume it. The booked days are not extended.", submitLabel: "Pause ad", danger: false,
+          fields: [{ name: "reason", label: "Reason", type: "textarea" as const, required: true }],
+          run: (v: Record<string, string>) => done("pause", { reason: v.reason }, "Paused")() };
+      case "payment":
+        return { title: "Record payment",
+          intro: <>Record the offline payment received from <b>{c.sellerName}</b>. The amount must equal the total of <b>{money(c.totalAmount)}</b>. The ad is scheduled once it is saved.</>,
+          submitLabel: "Save payment", danger: false,
+          fields: [
+            { name: "method", label: "Payment method", type: "select" as const, options: ["UPI", "NEFT", "RTGS", "IMPS", "Cheque", "Cash", "Other"] },
+            { name: "reference", label: "Reference / UTR number", required: true, placeholder: "e.g. 4123 5566 7788", help: "Must be unique. The same reference cannot be used for two ads." },
+            { name: "amount", label: "Amount received (₹)", type: "number" as const, required: true, value: String(c.totalAmount) },
+          ],
+          run: (v: Record<string, string>) => done("payment", { method: v.method, reference: v.reference, amount: Number(v.amount) }, "Payment recorded. The ad is scheduled.")() };
+      case "takedown":
+        return { title: "Take down ad", intro: "The ad stops immediately and the seller is refunded for the unused days.", submitLabel: "Take down", danger: true,
+          fields: [
+            { name: "reason", label: "Reason", type: "textarea" as const, required: true },
+            { name: "refund", label: "Refund amount (₹), optional", type: "number" as const, help: "Leave empty to refund the unused days automatically (pro-rata, including GST)." },
+          ],
+          run: (v: Record<string, string>) => done("takedown", { reason: v.reason, refundAmount: v.refund ? Number(v.refund) : null }, "Taken down")() };
+      case "refund":
+        return { title: "Mark refund as paid", intro: <>Confirm that you paid the refund of <b>{money(c.refundAmount)}</b> to the seller.</>, submitLabel: "Mark as paid", danger: false,
+          fields: [{ name: "reference", label: "Refund reference / UTR", required: true }],
+          run: (v: Record<string, string>) => done("refund-settled", { reference: v.reference }, "Refund marked as paid")() };
+    }
+  };
+  const dialog = dlg ? dialogFor(dlg) : null;
 
   const actions = (c: AdCampaign) => (
     <div className="flex flex-wrap gap-2">
       {c.status === "SUBMITTED" && (
         <>
           <button className={btnPrimary} disabled={busy} onClick={() => void act(c, "approve", { note: null }, "Approved. The slot is held until the seller pays.")}>Approve</button>
-          <button className={btn} disabled={busy} onClick={() => { const r = askReason("What should the seller change?"); if (r) void act(c, "request-changes", { reason: r }, "Sent back to the seller"); }}>Request changes</button>
+          <button className={btn} disabled={busy} onClick={() => setDlg({ kind: "changes", c })}>Request changes</button>
         </>
       )}
       {(c.status === "SUBMITTED" || c.status === "APPROVED") && (
-        <button className={btnDanger} disabled={busy} onClick={() => { const r = askReason("Reason for rejecting (shown to the seller)"); if (r) void act(c, "reject", { reason: r }, "Rejected"); }}>Reject</button>
+        <button className={btnDanger} disabled={busy} onClick={() => setDlg({ kind: "reject", c })}>Reject</button>
       )}
       {c.status === "APPROVED" && (
-        <button className={btnPrimary} disabled={busy} onClick={() => {
-          const method = window.prompt("Payment method (e.g. UPI, NEFT, Cheque)")?.trim();
-          if (!method) return;
-          const reference = window.prompt("Payment reference / UTR (must be unique)")?.trim();
-          if (!reference) return;
-          const amount = Number(window.prompt(`Amount received (must equal ${money(c.totalAmount)})`, String(c.totalAmount)));
-          if (!Number.isFinite(amount)) return;
-          void act(c, "payment", { method, reference, amount }, "Payment recorded. The ad is scheduled.");
-        }}>Record payment</button>
+        <button className={btnPrimary} disabled={busy} onClick={() => setDlg({ kind: "payment", c })}>Record payment</button>
       )}
       {(c.status === "SCHEDULED" || c.status === "LIVE") && (
-        <button className={btn} disabled={busy} onClick={() => { const r = askReason("Reason for pausing"); if (r) void act(c, "pause", { reason: r }, "Paused"); }}>Pause</button>
+        <button className={btn} disabled={busy} onClick={() => setDlg({ kind: "pause", c })}>Pause</button>
       )}
       {c.status === "PAUSED" && <button className={btn} disabled={busy} onClick={() => void act(c, "resume", undefined, "Resumed")}>Resume</button>}
       {["SCHEDULED", "LIVE", "PAUSED"].includes(c.status) && (
-        <button className={btnDanger} disabled={busy} onClick={() => {
-          const r = askReason("Reason for taking this ad down");
-          if (!r) return;
-          const custom = window.prompt("Refund amount. Leave empty for the automatic pro-rata refund of unused days.");
-          void act(c, "takedown", { reason: r, refundAmount: custom ? Number(custom) : null }, "Taken down");
-        }}>Take down</button>
+        <button className={btnDanger} disabled={busy} onClick={() => setDlg({ kind: "takedown", c })}>Take down</button>
       )}
       {c.refundAmount != null && c.refundAmount > 0 && !c.refundSettledAt && (
-        <button className={btnPrimary} disabled={busy} onClick={() => { const r = askReason(`Refund reference for ${money(c.refundAmount)}`); if (r) void act(c, "refund-settled", { reference: r }, "Refund marked as paid"); }}>Mark refund paid</button>
+        <button className={btnPrimary} disabled={busy} onClick={() => setDlg({ kind: "refund", c })}>Mark refund as paid</button>
       )}
     </div>
   );
@@ -272,7 +368,7 @@ function Requests({ notify, fail }: PanelProps) {
       </div>
 
       {open && (
-        <Modal onClose={() => setOpen(null)} wide>
+        <Modal onClose={() => { if (!dlg) setOpen(null); }} wide>
           <header className="border-b border-gray-100 pb-4 pr-10">
             <div className="flex flex-wrap items-center gap-3">
               <h2 className="text-xl font-bold text-[#4B0082]">{open.title}</h2>
@@ -354,6 +450,10 @@ function Requests({ notify, fail }: PanelProps) {
             </ol>
           </section>
         </Modal>
+      )}
+      {dlg && dialog && (
+        <ActionDialog title={dialog.title} intro={dialog.intro} fields={dialog.fields} submitLabel={dialog.submitLabel} danger={dialog.danger} busy={busy}
+          onSubmit={(v) => void dialog.run(v)} onCancel={() => setDlg(null)} />
       )}
     </div>
   );
