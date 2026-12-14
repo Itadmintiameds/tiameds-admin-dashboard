@@ -12,8 +12,8 @@ export default function AdModal({ onClose, children, wide = false, z = "z-50" }:
     return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
   }, [onClose]);
   return (
-    <div className={`fixed inset-0 ${z} flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm`}>
-      <div role="dialog" aria-modal="true" className={`relative max-h-[90vh] w-full overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl ${wide ? "max-w-5xl" : "max-w-2xl"}`}>
+    <div className={`fixed inset-0 ${z} flex items-center justify-center bg-black/50 p-4`}>
+      <div role="dialog" aria-modal="true" className={`relative max-h-[90vh] w-full overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl ${wide ? "max-w-4xl" : "max-w-2xl"}`}>
         <button type="button" onClick={onClose} aria-label="Close" className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-white hover:bg-blue-700">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>

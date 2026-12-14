@@ -60,7 +60,6 @@ const toForm = (ad: AdBanner): AdBannerInput => ({
 const input =
   "w-full rounded-xl border border-purple-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-[#7c3aed] focus:ring-2 focus:ring-purple-100";
 const lbl = "mb-1 block text-xs font-semibold text-[#4B0082]";
-const secTitle = "mb-3 text-xs font-bold uppercase tracking-wide text-gray-500";
 
 const formatWhen = (s: string) => (toLocalInput(s) ?? s).replace("T", " ");
 
@@ -374,137 +373,116 @@ export default function AdCardsPage() {
               <>
                 {editingId !== null && (
                   <Modal onClose={() => { setEditingId(null); setPaid(null); }} wide>
-                  <form onSubmit={save} className="flex flex-col">
-                    <header className="border-b border-gray-100 pb-4 pr-10">
-                      <h2 className="text-xl font-bold text-[#4B0082]">{editingId === "new" ? "New card" : paid ? "Edit paid ad" : "Edit card"}</h2>
-                      <p className="mt-1 text-sm text-gray-500">
-                        {paid
-                          ? `Paid ad from ${paid.sellerName}. You can correct its text, image and link. The booked dates (${paid.startDate} → ${paid.endDate}) and the price stay as paid.`
-                          : "Cards scroll across the storefront home page. Changes show within about 30 seconds."}
-                      </p>
-                    </header>
-
-                    <div className="mt-5 grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-                      <div className="space-y-6">
-                        <section>
-                          <h3 className={secTitle}>Content</h3>
-                          <div className="grid gap-4 sm:grid-cols-2">
-                            <div className="sm:col-span-2">
-                              <label htmlFor="ad-title" className={lbl}>Title *</label>
-                              <input id="ad-title" maxLength={120} value={form.title} onChange={(e) => set("title", e.target.value)} className={input} />
-                            </div>
-                            <div className="sm:col-span-2">
-                              <label htmlFor="ad-subtitle" className={lbl}>Subtitle</label>
-                              <input id="ad-subtitle" maxLength={255} value={form.subtitle} onChange={(e) => set("subtitle", e.target.value)} className={input} />
-                            </div>
-                            <div>
-                              <label htmlFor="ad-badge" className={lbl}>Badge (e.g. New, 20% OFF)</label>
-                              <input id="ad-badge" maxLength={40} value={form.badgeText} onChange={(e) => set("badgeText", e.target.value)} className={input} />
-                            </div>
-                            <div>
-                              <label htmlFor="ad-button" className={lbl}>Button text</label>
-                              <input id="ad-button" maxLength={40} value={form.buttonText} onChange={(e) => set("buttonText", e.target.value)} className={input} />
-                            </div>
-                          </div>
-                        </section>
-
-                        <section>
-                          <h3 className={secTitle}>Image</h3>
-                          <div className="grid gap-4">
-                            <div>
-                              <label htmlFor="ad-image" className={lbl}>Image *</label>
-                              <div className="flex gap-2">
-                                <input id="ad-image" placeholder="Upload, or paste an image URL / site path" value={form.imageUrl} onChange={(e) => set("imageUrl", e.target.value)} className={input} />
-                                <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={(e) => void onUpload(e.target.files?.[0])} />
-                                <button type="button" disabled={uploading} onClick={() => fileInput.current?.click()} className="shrink-0 rounded-xl border border-purple-200 bg-white px-4 py-2 text-sm font-semibold text-[#4B0082] hover:bg-purple-50 disabled:opacity-50">
+                  <form onSubmit={save} className="grid gap-6 pr-6 lg:grid-cols-[1fr_340px]">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <h2 className="text-lg font-bold text-[#4B0082] sm:col-span-2">{editingId === "new" ? "New card" : paid ? "Edit paid ad" : "Edit card"}</h2>
+                      {paid && <p className="-mt-2 text-xs text-gray-500 sm:col-span-2">Paid ad from {paid.sellerName}. You can correct its text, image and link. The booked dates ({paid.startDate} → {paid.endDate}) and the price stay as paid.</p>}
+                      <div className="sm:col-span-2">
+                        <label htmlFor="ad-title" className={lbl}>Title *</label>
+                        <input id="ad-title" maxLength={120} value={form.title} onChange={(e) => set("title", e.target.value)} className={input} />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label htmlFor="ad-subtitle" className={lbl}>Subtitle</label>
+                        <input id="ad-subtitle" maxLength={255} value={form.subtitle} onChange={(e) => set("subtitle", e.target.value)} className={input} />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label htmlFor="ad-alt" className={lbl}>Image description (alt text, for accessibility)</label>
+                        <input id="ad-alt" maxLength={255} value={form.altText} onChange={(e) => set("altText", e.target.value)} className={input} />
+                      </div>
+                      <div>
+                        <label htmlFor="ad-badge" className={lbl}>Badge (e.g. New, 20% OFF)</label>
+                        <input id="ad-badge" maxLength={40} value={form.badgeText} onChange={(e) => set("badgeText", e.target.value)} className={input} />
+                      </div>
+                      <div>
+                        <label htmlFor="ad-button" className={lbl}>Button text</label>
+                        <input id="ad-button" maxLength={40} value={form.buttonText} onChange={(e) => set("buttonText", e.target.value)} className={input} />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label htmlFor="ad-image" className={lbl}>Image *</label>
+                        <div className="flex gap-2">
+                          <input id="ad-image" placeholder="Upload, or paste an image URL / site path" value={form.imageUrl} onChange={(e) => set("imageUrl", e.target.value)} className={input} />
+                          <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={(e) => void onUpload(e.target.files?.[0])} />
+                          <button type="button" disabled={uploading} onClick={() => fileInput.current?.click()} className="shrink-0 rounded-xl border border-purple-200 bg-white px-4 py-2 text-sm font-semibold text-[#4B0082] hover:bg-purple-50 disabled:opacity-50">
                             {uploading ? "Uploading..." : "Upload"}
                           </button>
-                              </div>
-                              <p className="mt-1 text-xs text-gray-500">JPG, PNG, WebP or GIF, up to 5 MB. Wide images (about 2:1) look best.</p>
-                            </div>
-                            <div>
-                              <label htmlFor="ad-alt" className={lbl}>Image description (alt text, for accessibility)</label>
-                              <input id="ad-alt" maxLength={255} value={form.altText} onChange={(e) => set("altText", e.target.value)} className={input} />
-                            </div>
-                          </div>
-                        </section>
-
-                        <section>
-                          <h3 className={secTitle}>When it is clicked</h3>
-                          <div className="grid gap-4 sm:grid-cols-2">
-                            <div>
-                              <label htmlFor="ad-product" className={lbl}>Product ID (opens that product page)</label>
-                              <input id="ad-product" value={form.productId} onChange={(e) => set("productId", e.target.value)} className={input} />
-                            </div>
-                            <div>
-                              <label htmlFor="ad-link" className={lbl}>Or link URL (used when no product ID)</label>
-                              <input id="ad-link" placeholder="/search?q=paracetamol or https://..." value={form.linkUrl} onChange={(e) => set("linkUrl", e.target.value)} className={input} />
-                            </div>
-                            <label className="flex items-center gap-2 text-sm text-gray-700 sm:col-span-2">
-                              <input type="checkbox" checked={form.openInNewTab} onChange={(e) => set("openInNewTab", e.target.checked)} /> Open in a new tab
+                        </div>
+                        <p className="mt-1 text-xs text-gray-500">JPG, PNG, WebP or GIF, up to 5 MB. Wide images (about 2:1) look best.</p>
+                      </div>
+                      <div>
+                        <label htmlFor="ad-product" className={lbl}>Product ID (opens that product page)</label>
+                        <input id="ad-product" value={form.productId} onChange={(e) => set("productId", e.target.value)} className={input} />
+                      </div>
+                      <div>
+                        <label htmlFor="ad-link" className={lbl}>Or link URL (used when no product ID)</label>
+                        <input id="ad-link" placeholder="/search?q=paracetamol or https://..." value={form.linkUrl} onChange={(e) => set("linkUrl", e.target.value)} className={input} />
+                      </div>
+                      {!paid && (
+                        <>
+                      <div>
+                        <label htmlFor="ad-order" className={lbl}>Display order</label>
+                        <input id="ad-order" type="number" value={form.displayOrder} onChange={(e) => set("displayOrder", Number(e.target.value))} className={input} />
+                      </div>
+                      <div className="flex items-end gap-6 pb-2">
+                        <label className="flex items-center gap-2 text-sm text-gray-700">
+                          <input type="checkbox" checked={form.active} onChange={(e) => set("active", e.target.checked)} /> Active
+                        </label>
+                        <label className="flex items-center gap-2 text-sm text-gray-700">
+                          <input type="checkbox" checked={form.openInNewTab} onChange={(e) => set("openInNewTab", e.target.checked)} /> Open in new tab
+                        </label>
+                      </div>
+                      <div>
+                        <label htmlFor="ad-start" className={lbl}>Show from (optional, leave empty to start now)</label>
+                        <input id="ad-start" type="datetime-local" value={form.startAt ?? ""} onChange={(e) => set("startAt", e.target.value || null)} className={input} />
+                      </div>
+                      <div>
+                        <label htmlFor="ad-end" className={lbl}>Show until (optional, leave empty to show always)</label>
+                        <input id="ad-end" type="datetime-local" value={form.endAt ?? ""} onChange={(e) => set("endAt", e.target.value || null)} className={input} />
+                      </div>
+                        </>
+                      )}
+                      {paid && (
+                        <>
+                          <div className="flex items-end pb-2">
+                            <label className="flex items-center gap-2 text-sm text-gray-700">
+                              <input type="checkbox" checked={form.openInNewTab} onChange={(e) => set("openInNewTab", e.target.checked)} /> Open in new tab
                             </label>
                           </div>
-                        </section>
-
-                        {!paid ? (
-                          <section>
-                            <h3 className={secTitle}>Visibility</h3>
-                            <div className="grid gap-4 sm:grid-cols-2">
-                              <div>
-                                <label htmlFor="ad-order" className={lbl}>Display order</label>
-                                <input id="ad-order" type="number" value={form.displayOrder} onChange={(e) => set("displayOrder", Number(e.target.value))} className={input} />
-                              </div>
-                              <label className="flex items-end gap-2 pb-2 text-sm text-gray-700">
-                                <input type="checkbox" checked={form.active} onChange={(e) => set("active", e.target.checked)} /> Active (shown on the storefront)
-                              </label>
-                              <div>
-                                <label htmlFor="ad-start" className={lbl}>Show from (leave empty to start now)</label>
-                                <input id="ad-start" type="datetime-local" value={form.startAt ?? ""} onChange={(e) => set("startAt", e.target.value || null)} className={input} />
-                              </div>
-                              <div>
-                                <label htmlFor="ad-end" className={lbl}>Show until (leave empty to show always)</label>
-                                <input id="ad-end" type="datetime-local" value={form.endAt ?? ""} onChange={(e) => set("endAt", e.target.value || null)} className={input} />
-                              </div>
-                            </div>
-                          </section>
-                        ) : (
-                          <section>
-                            <h3 className={secTitle}>Reason for the change</h3>
-                            <label htmlFor="ad-reason" className={lbl}>Kept in the request history *</label>
+                          <div className="sm:col-span-2">
+                            <label htmlFor="ad-reason" className={lbl}>Reason for the change * (kept in the history)</label>
                             <textarea id="ad-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} className={input} />
-                          </section>
-                        )}
-                      </div>
-
-                      <aside className="lg:sticky lg:top-0 lg:self-start">
-                        <h3 className={secTitle}>Preview</h3>
-                        <div className="relative h-44 w-full max-w-[340px] overflow-hidden rounded-2xl bg-gradient-to-br from-[#4B0082] to-[#7c3aed] shadow ring-1 ring-black/5">
-                          {form.imageUrl && (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img src={resolveImage(form.imageUrl)} alt="" className="absolute inset-0 h-full w-full object-cover" />
-                          )}
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-                          {form.badgeText && (
-                            <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#4B0082]">{form.badgeText}</span>
-                          )}
-                          <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
-                            <div className="min-w-0">
-                              <p className="truncate text-base font-semibold text-white">{form.title || "Card title"}</p>
-                              {form.subtitle && <p className="line-clamp-2 text-xs text-white/85">{form.subtitle}</p>}
-                            </div>
-                            {form.buttonText && <span className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-[#4B0082]">{form.buttonText}</span>}
                           </div>
-                        </div>
-                        <p className="mt-2 text-xs text-gray-500">This is how the card looks on the home page.</p>
-                      </aside>
+                        </>
+                      )}
+                      <div className="flex gap-2 sm:col-span-2">
+                        <button type="submit" disabled={saving} className="rounded-xl bg-gradient-to-br from-[#6b21a8] to-[#7c3aed] px-6 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                          {saving ? "Saving..." : "Save card"}
+                        </button>
+                        <button type="button" onClick={() => setEditingId(null)} className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                          Cancel
+                        </button>
+                      </div>
                     </div>
 
-                    <footer className="sticky -bottom-6 -mx-6 -mb-6 mt-6 flex justify-end gap-2 border-t border-gray-100 bg-white px-6 py-4">
-                      <button type="button" onClick={() => { setEditingId(null); setPaid(null); }} className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
-                      <button type="submit" disabled={saving} className="rounded-xl bg-gradient-to-br from-[#6b21a8] to-[#7c3aed] px-6 py-2 text-sm font-semibold text-white disabled:opacity-50">
-                        {saving ? "Saving..." : editingId === "new" ? "Create card" : "Save changes"}
-                      </button>
-                    </footer>
+                    <div>
+                      <p className={lbl}>Preview</p>
+                      <div className="relative h-44 w-[320px] overflow-hidden rounded-2xl bg-gradient-to-br from-[#4B0082] to-[#7c3aed] shadow ring-1 ring-black/5">
+                        {form.imageUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={resolveImage(form.imageUrl)} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                        {form.badgeText && (
+                          <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#4B0082]">{form.badgeText}</span>
+                        )}
+                        <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-base font-semibold text-white">{form.title || "Card title"}</p>
+                            {form.subtitle && <p className="line-clamp-2 text-xs text-white/85">{form.subtitle}</p>}
+                          </div>
+                          {form.buttonText && <span className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-[#4B0082]">{form.buttonText}</span>}
+                        </div>
+                      </div>
+                    </div>
                   </form>
                   </Modal>
                 )}
