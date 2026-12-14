@@ -392,7 +392,7 @@ export default function AdCardsPage() {
                             const live = ad.active !== false;
                             return (
                               <tr key={ad.id} className="hover:bg-purple-50/40">
-                                <td className="px-4 py-3 font-semibold text-gray-700">#{ad.displayOrder ?? 0}</td>
+                                <td className="px-4 py-3 font-semibold text-gray-700" title={`Order value ${ad.displayOrder ?? 0}. Cards with the same value are shown oldest first.`}>#{ads.indexOf(ad) + 1}</td>
                                 <td className="px-4 py-3">
                                   <div className="flex items-center gap-3">
                                     <div className={`relative h-14 w-28 shrink-0 overflow-hidden rounded-lg bg-gray-100 ring-1 ring-gray-200 ${live ? "" : "grayscale opacity-70"}`}>
