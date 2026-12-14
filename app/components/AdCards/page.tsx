@@ -70,6 +70,12 @@ export default function AdCardsPage() {
   const [ads, setAds] = useState<AdBanner[]>([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  // Notices fade away on their own: confirmations after 4 seconds, errors after 8.
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(null), message.kind === "ok" ? 4000 : 8000);
+    return () => clearTimeout(t);
+  }, [message]);
   const [editingId, setEditingId] = useState<number | "new" | null>(null);
   const [form, setForm] = useState<AdBannerInput>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
