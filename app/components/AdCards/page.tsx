@@ -61,6 +61,8 @@ const input =
   "w-full rounded-xl border border-purple-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-[#7c3aed] focus:ring-2 focus:ring-purple-100";
 const lbl = "mb-1 block text-xs font-semibold text-[#4B0082]";
 
+const money = (n?: number | null) => `₹${(n ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const whenFull = (s?: string | null) => (s ? new Date(s).toLocaleString() : "-");
 const formatWhen = (s: string) => (toLocalInput(s) ?? s).replace("T", " ");
 
 const STATUS_STYLE: Record<string, string> = {
@@ -135,6 +137,7 @@ export default function AdCardsPage() {
   // A paid seller ad is edited in this same form, but only its creative; dates and price stay as booked.
   const [paid, setPaid] = useState<AdCampaign | null>(null);
   const [reason, setReason] = useState("");
+  const [formTab, setFormTab] = useState<"edit" | "payment">("edit");
   const [deleting, setDeleting] = useState<{ ad: AdBanner; campaign: AdCampaign } | null>(null);
   const [deleteReason, setDeleteReason] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -194,6 +197,7 @@ export default function AdCardsPage() {
     setMessage(null);
     setPaid(null);
     setReason("");
+    setFormTab("edit");
     if (ad.campaignId) {
       try {
         setPaid(await getCampaign(ad.campaignId));
@@ -373,10 +377,54 @@ export default function AdCardsPage() {
               <>
                 {editingId !== null && (
                   <Modal onClose={() => { setEditingId(null); setPaid(null); }} wide>
-                  <form onSubmit={save} className="grid gap-6 pr-6 lg:grid-cols-[1fr_340px]">
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <h2 className="text-lg font-bold text-[#4B0082] sm:col-span-2">{editingId === "new" ? "New card" : paid ? "Edit paid ad" : "Edit card"}</h2>
-                      {paid && <p className="-mt-2 text-xs text-gray-500 sm:col-span-2">Paid ad from {paid.sellerName}. You can correct its text, image and link. The booked dates ({paid.startDate} → {paid.endDate}) and the price stay as paid.</p>}
+                  {paid && (
+                    <div className="mb-3 pr-10">
+                      <h2 className="text-base font-bold text-[#4B0082]">Paid ad: {paid.title}</h2>
+                      <p className="text-xs text-gray-500">From {paid.sellerName} · booked {paid.startDate} → {paid.endDate} · the dates and price stay as paid</p>
+                      <div className="mt-2 flex gap-4 border-b border-gray-200" role="tablist">
+                        {([["edit", "Edit ad"], ["payment", "Payment & history"]] as const).map(([key, label]) => (
+                          <button key={key} type="button" role="tab" aria-selected={formTab === key} onClick={() => setFormTab(key)}
+                            className={`-mb-px border-b-2 pb-2 text-xs font-semibold ${formTab === key ? "border-[#4B0082] text-[#4B0082]" : "border-transparent text-gray-500 hover:text-gray-800"}`}>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {paid && formTab === "payment" ? (
+                    <div className="space-y-3 text-xs">
+                      <dl className="divide-y divide-gray-100 rounded-lg border border-gray-100">
+                        {[
+                          ["Payment status", paid.paymentStatus.replace("_", " ")],
+                          ["Method", paid.paymentMethod ?? "-"],
+                          ["Reference", paid.paymentReference ?? "-"],
+                          ["Amount received", money(paid.paidAmount ?? paid.totalAmount)],
+                          ["Total (incl. GST)", money(paid.totalAmount)],
+                          ["Paid on", whenFull(paid.paidAt)],
+                          ...(paid.refundAmount ? [["Refund", `${money(paid.refundAmount)} ${paid.refundSettledAt ? "(paid)" : "(due)"}`]] : []),
+                        ].map(([k, v]) => (
+                          <div key={k} className="flex justify-between gap-4 px-3 py-1.5"><dt className="text-gray-500">{k}</dt><dd className="text-right font-medium text-gray-900">{v}</dd></div>
+                        ))}
+                      </dl>
+                      <div>
+                        <h3 className="mb-1 text-[10px] font-bold uppercase tracking-wide text-gray-500">History</h3>
+                        <ol className="max-h-44 space-y-1.5 overflow-y-auto border-l-2 border-purple-100 pl-3">
+                          {paid.events?.map((e, i) => (
+                            <li key={i} className="text-[11px] leading-4 text-gray-600">
+                              <span className="font-semibold text-gray-800">{e.fromStatus ? `${e.fromStatus} → ` : ""}{e.toStatus ?? "-"}</span>{e.note ? ` · ${e.note}` : ""}
+                              <div className="text-[10px] text-gray-400">{whenFull(e.at)} · {e.actor}</div>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                      <div className="flex justify-end border-t border-gray-100 pt-3">
+                        <button type="button" onClick={() => setFormTab("edit")} className="rounded-xl border border-gray-200 bg-white px-4 py-1.5 text-xs text-gray-700 hover:bg-gray-50">Back to edit</button>
+                      </div>
+                    </div>
+                  ) : (
+                  <form onSubmit={save} className="grid gap-4 text-xs lg:grid-cols-[1fr_280px] [&_input]:!py-1.5 [&_input]:!text-xs [&_textarea]:!py-1.5 [&_textarea]:!text-xs [&_label]:!mb-0.5 [&_label]:!text-[11px]">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {!paid && <h2 className="text-base font-bold text-[#4B0082] sm:col-span-2">{editingId === "new" ? "New card" : "Edit card"}</h2>}
                       <div className="sm:col-span-2">
                         <label htmlFor="ad-title" className={lbl}>Title *</label>
                         <input id="ad-title" maxLength={120} value={form.title} onChange={(e) => set("title", e.target.value)} className={input} />
@@ -454,10 +502,10 @@ export default function AdCardsPage() {
                         </>
                       )}
                       <div className="flex gap-2 sm:col-span-2">
-                        <button type="submit" disabled={saving} className="rounded-xl bg-gradient-to-br from-[#6b21a8] to-[#7c3aed] px-6 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                        <button type="submit" disabled={saving} className="rounded-xl bg-gradient-to-br from-[#6b21a8] to-[#7c3aed] px-5 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
                           {saving ? "Saving..." : "Save card"}
                         </button>
-                        <button type="button" onClick={() => setEditingId(null)} className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                        <button type="button" onClick={() => setEditingId(null)} className="rounded-xl border border-gray-200 bg-white px-4 py-1.5 text-xs text-gray-700 hover:bg-gray-50">
                           Cancel
                         </button>
                       </div>
@@ -465,7 +513,7 @@ export default function AdCardsPage() {
 
                     <div className="lg:sticky lg:top-0 lg:self-start">
                       <p className={lbl}>Preview</p>
-                      <div className="relative h-44 w-[320px] overflow-hidden rounded-2xl bg-gradient-to-br from-[#4B0082] to-[#7c3aed] shadow ring-1 ring-black/5">
+                      <div className="relative h-36 w-[280px] overflow-hidden rounded-2xl bg-gradient-to-br from-[#4B0082] to-[#7c3aed] shadow ring-1 ring-black/5">
                         {form.imageUrl && (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={resolveImage(form.imageUrl)} alt="" className="absolute inset-0 h-full w-full object-cover" />
@@ -484,6 +532,7 @@ export default function AdCardsPage() {
                       </div>
                     </div>
                   </form>
+                  )}
                   </Modal>
                 )}
 
