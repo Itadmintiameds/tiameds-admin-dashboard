@@ -66,6 +66,54 @@ const STATUS_STYLE: Record<string, string> = {
   HIDDEN: "bg-amber-100 text-amber-700",
 };
 
+/** Compact filter control: a button showing the current choice that opens a small list. */
+function FilterMenu({ label, value, options, onChange }: { label: string; value: string; options: readonly (readonly [string, string])[]; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const current = options.find(([k]) => k === value)?.[1] ?? "";
+  const active = value !== options[0][0];
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={`flex h-10 items-center gap-2 rounded-xl border px-3 text-sm transition-colors hover:border-[#7c3aed] ${active ? "border-[#4B0082] bg-purple-50 font-semibold text-[#4B0082]" : "border-purple-200 bg-white text-gray-700"}`}
+      >
+        <span className="text-gray-500">{label}:</span>
+        <span>{current}</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform ${open ? "rotate-180" : ""}`}><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <div role="listbox" aria-label={label} className="absolute left-0 top-full z-30 mt-1 min-w-full overflow-hidden rounded-xl border border-purple-100 bg-white py-1 shadow-lg">
+          {options.map(([k, text]) => (
+            <button
+              key={k}
+              type="button"
+              role="option"
+              aria-selected={k === value}
+              onClick={() => { onChange(k); setOpen(false); }}
+              className={`flex w-full items-center justify-between gap-6 whitespace-nowrap px-3 py-2 text-left text-sm hover:bg-purple-50 ${k === value ? "bg-purple-50 font-semibold text-[#4B0082]" : "text-gray-700"}`}
+            >
+              {text}
+              {k === value && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function AdCardsPage() {
   const router = useRouter();
   const [ads, setAds] = useState<AdBanner[]>([]);
@@ -381,50 +429,36 @@ export default function AdCardsPage() {
                   <p className="rounded-3xl bg-white p-8 text-sm text-gray-500 shadow-[0_10px_40px_rgba(0,0,0,0.08)]">No cards yet. Click &quot;New card&quot; to add one.</p>
                 ) : (
                   <>
-                  <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-[0_6px_24px_rgba(0,0,0,0.06)]">
-                    {([
-                      { label: "Status", value: statusFilter, set: setStatusFilter as (v: string) => void,
-                        options: [["all", "All"], ["live", "Live"], ["scheduled", "Scheduled"], ["expired", "Expired"], ["hidden", "Hidden"]] },
-                      { label: "Type", value: typeFilter, set: setTypeFilter as (v: string) => void,
-                        options: [["all", "All"], ["house", "House cards"], ["paid", "Paid seller ads"]] },
-                      { label: "Schedule", value: scheduleFilter, set: setScheduleFilter as (v: string) => void,
-                        options: [["all", "Any"], ["always", "Always shown"], ["dated", "Date-limited"]] },
-                    ] as const).map((group) => (
-                      <div key={group.label} className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-gray-500">{group.label}</span>
-                        <div className="flex rounded-xl border border-purple-200 p-0.5" role="group" aria-label={`Filter by ${group.label.toLowerCase()}`}>
-                          {group.options.map(([key, text]) => (
-                            <button
-                              key={key}
-                              type="button"
-                              onClick={() => { group.set(key); setPage(1); }}
-                              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${group.value === key ? "bg-[#4B0082] text-white" : "text-[#4B0082] hover:bg-purple-50"}`}
-                            >
-                              {text}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                    {filtersActive && (
-                      <button type="button" className="text-xs font-semibold text-[#4B0082] underline" onClick={() => { setStatusFilter("all"); setTypeFilter("all"); setScheduleFilter("all"); setQuery(""); setPage(1); }}>
-                        Clear filters
-                      </button>
-                    )}
-                    <p className="text-xs text-gray-500">{visible.length} of {ads.length}</p>
-                    <div className="ml-auto min-w-[240px] w-full sm:w-[28rem]">
+                  <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-3 shadow-[0_6px_24px_rgba(0,0,0,0.06)]">
+                    <div className="relative min-w-[220px] flex-1 sm:max-w-md">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
                       <input
                         type="search"
                         aria-label="Search cards"
                         placeholder="Search title, badge, link or product ID"
                         value={query}
-                        onChange={(e) => {
-                          setQuery(e.target.value);
-                          setPage(1);
-                        }}
-                        className={input}
+                        onChange={(e) => { setQuery(e.target.value); setPage(1); }}
+                        className={`${input} h-10 pl-9`}
                       />
                     </div>
+                    <FilterMenu label="Status" value={statusFilter} onChange={(v) => { setStatusFilter(v as typeof statusFilter); setPage(1); }}
+                      options={[["all", "All"], ["live", "Live"], ["scheduled", "Scheduled"], ["expired", "Expired"], ["hidden", "Hidden"]]} />
+                    <FilterMenu label="Type" value={typeFilter} onChange={(v) => { setTypeFilter(v as typeof typeFilter); setPage(1); }}
+                      options={[["all", "All"], ["house", "House cards"], ["paid", "Paid seller ads"]]} />
+                    <FilterMenu label="Schedule" value={scheduleFilter} onChange={(v) => { setScheduleFilter(v as typeof scheduleFilter); setPage(1); }}
+                      options={[["all", "Any"], ["always", "Always shown"], ["dated", "Date-limited"]]} />
+                    {filtersActive && (
+                      <button
+                        type="button"
+                        aria-label="Clear all filters"
+                        title="Clear all filters"
+                        onClick={() => { setStatusFilter("all"); setTypeFilter("all"); setScheduleFilter("all"); setQuery(""); setPage(1); }}
+                        className="flex h-10 w-10 items-center justify-center rounded-xl border border-red-200 text-red-600 hover:bg-red-50"
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                      </button>
+                    )}
+                    <p className="ml-auto text-xs text-gray-500">{visible.length} of {ads.length} cards</p>
                   </div>
 
                   {visible.length === 0 ? (
