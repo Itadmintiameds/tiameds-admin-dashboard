@@ -18,6 +18,7 @@ interface Plan {
 }
 
 interface Purchase {
+  paidAt: string | null;
   purchaseId: number;
   sellerId: string;
   planName: string;
@@ -83,7 +84,10 @@ export default function AdminFeatured() {
                         <p>{money(p.feeAmount)}</p>
                         <p className="text-xs text-gray-500">{p.paymentReference}</p>
                       </div>,
-                      <Status key="s" value={p.status} />,
+                      <div key="s">
+                        <Status value={p.status} />
+                        {p.paidAt && <p className="mt-1"><Status value="PAID" /></p>}
+                      </div>,
                       <div key="a" className="flex flex-wrap gap-1">
                         {p.status === "AWAITING_PAYMENT" && (
                           <button

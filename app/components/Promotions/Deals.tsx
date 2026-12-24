@@ -6,6 +6,7 @@ import ConfigPanel from "./ConfigPanel";
 import { act, askPaymentReference, btn, btnDanger, input, ListFooter, money, PAGE_SIZES, PageTitle, Panel, Status, Table, Tabs, useLoad } from "./ui";
 
 interface Deal {
+  paidAt: string | null;
   dealId: number;
   sellerId: string;
   productName: string;
@@ -49,6 +50,7 @@ export default function AdminDeals() {
     </div>,
     <div key="s">
       <Status value={d.status} />
+      {d.paidAt && <p className="mt-1"><Status value="PAID" /></p>}
       {d.rejectionReason && <p className="mt-1 text-xs text-gray-500">{d.rejectionReason}</p>}
     </div>,
     <div key="a" className="flex flex-wrap gap-1">

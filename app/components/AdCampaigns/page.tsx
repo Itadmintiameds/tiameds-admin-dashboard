@@ -233,11 +233,11 @@ function RequestDetail({ c, actions }: { c: AdCampaign; actions: React.ReactNode
           { k: "Slot", v: c.slotName },
           { k: "Dates", v: `${c.startDate} → ${c.endDate}` },
           { k: "Total", v: money(c.totalAmount), strong: true },
-          { k: "Payment", v: c.paymentStatus.replace("_", " ") },
+          { k: "Payment", v: c.paymentStatus === "PAID" ? "Payment done" : c.paymentStatus.replace("_", " "), done: c.paymentStatus === "PAID" },
         ].map((x) => (
           <div key={x.k} className="min-w-0 px-3 py-2">
             <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">{x.k}</p>
-            <p className={`mt-0.5 truncate ${x.strong ? "text-sm font-bold text-[#4B0082]" : "text-xs font-semibold text-gray-900"}`} title={x.v}>{x.v}</p>
+            <p className={`mt-0.5 truncate ${x.strong ? "text-sm font-bold text-[#4B0082]" : `text-xs font-semibold ${x.done ? "text-green-700" : "text-gray-900"}`}`} title={x.v}>{x.v}</p>
           </div>
         ))}
       </div>
@@ -492,7 +492,9 @@ function Requests({ notify, fail }: PanelProps) {
                 <td className="px-4 py-3"><div className="flex items-center gap-3"><img src={resolveImage(c.imageUrl)} alt="" className="h-10 w-16 rounded object-cover bg-gray-100" /><span className="font-semibold">{c.title}</span></div></td>
                 <td className="px-4 py-3">{c.sellerName}<p className="text-xs text-gray-400">{c.sellerId}</p></td>
                 <td className="px-4 py-3 text-xs text-gray-600">{c.slotName}<p>{c.startDate} → {c.endDate} ({c.days}d)</p></td>
-                <td className="px-4 py-3 text-right">{money(c.totalAmount)}<p className="text-[10px] text-gray-400">{c.paymentStatus}</p></td>
+                <td className="px-4 py-3 text-right">{money(c.totalAmount)}{c.paymentStatus === "PAID"
+                  ? <p className="mt-1"><span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${PAYMENT_STYLE.PAID}`}>Payment done</span></p>
+                  : <p className="text-[10px] text-gray-400">{c.paymentStatus}</p>}</td>
                 <td className="px-4 py-3"><StatusBadge status={c.status} /></td>
                 <td className="px-4 py-3 text-right"><button className={btn} onClick={() => void show(c.id)}>Open</button></td>
               </tr>

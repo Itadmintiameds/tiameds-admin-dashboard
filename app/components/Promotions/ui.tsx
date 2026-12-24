@@ -60,7 +60,7 @@ export function PageTitle({ title, subtitle }: { title: string; subtitle: string
 }
 
 export function Status({ value }: { value: string }) {
-  const tone = /^(LIVE|ACTIVE|APPROVED)$/.test(value)
+  const tone = /^(LIVE|ACTIVE|APPROVED|PAID)$/.test(value)
     ? "bg-green-100 text-green-800"
     : /PENDING|AWAITING|UPCOMING/.test(value)
       ? "bg-amber-100 text-amber-800"

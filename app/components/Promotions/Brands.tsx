@@ -6,6 +6,7 @@ import ConfigPanel from "./ConfigPanel";
 import { act, askPaymentReference, btn, btnDanger, ListFooter, money, PAGE_SIZES, PageTitle, Panel, Status, Table, Tabs, useLoad } from "./ui";
 
 interface Subscription {
+  paidAt: string | null;
   subscriptionId: number;
   brandName: string;
   sellerId: string;
@@ -59,7 +60,10 @@ export default function AdminBrands() {
                         )}
                         {s.contentStatus && <Status value={s.contentStatus} />}
                       </div>,
-                      <Status key="s" value={s.status} />,
+                      <div key="s">
+                        <Status value={s.status} />
+                        {s.paidAt && <p className="mt-1"><Status value="PAID" /></p>}
+                      </div>,
                       <div key="a" className="flex flex-wrap gap-1">
                         {s.contentStatus?.startsWith("PENDING") && (
                           <>
