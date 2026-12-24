@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import TopHeader from "@/app/components/TopHeader";
 import Sidebar from "@/app/components/Sidebar";
+import BannerAdsSwitch from "@/app/components/BannerAdsSwitch";
 import Modal from "@/app/components/AdModal";
 import {
   AdBanner,
@@ -72,6 +73,24 @@ const STATUS_STYLE: Record<string, string> = {
   HIDDEN: "bg-amber-100 text-amber-700",
 };
 
+/** Click rate as a percentage with at most 2 decimals (clicks / views), e.g. 16.67%. */
+const ctrText = (ad: AdBanner) => {
+  const views = ad.impressionCount ?? 0;
+  if (!views) return "0%";
+  return `${parseFloat((((ad.clickCount ?? 0) / views) * 100).toFixed(2))}%`;
+};
+
+const CAMPAIGN_PILL: Record<string, string> = {
+  DRAFT: "bg-gray-100 text-gray-600",
+  SUBMITTED: "bg-blue-100 text-blue-700",
+  APPROVED: "bg-green-100 text-green-700",
+  SCHEDULED: "bg-purple-100 text-[#4B0082]",
+  LIVE: "bg-green-100 text-green-700",
+  REJECTED: "bg-red-100 text-red-700",
+  CANCELLED: "bg-red-100 text-red-700",
+  EXPIRED: "bg-gray-200 text-gray-600",
+};
+
 /** Compact filter control: a button showing the current choice that opens a small list. */
 function FilterMenu({ label, value, options, onChange }: { label: string; value: string; options: readonly (readonly [string, string])[]; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(false);
@@ -131,6 +150,19 @@ export default function AdCardsPage() {
     const t = setTimeout(() => setMessage(null), message.kind === "ok" ? 4000 : 8000);
     return () => clearTimeout(t);
   }, [message]);
+  const [zoomSrc, setZoomSrc] = useState<string | null>(null);
+  const [detailAd, setDetailAd] = useState<AdBanner | null>(null);
+  const [detailCampaign, setDetailCampaign] = useState<AdCampaign | null>(null);
+  const [detailTab, setDetailTab] = useState<"overview" | "campaign" | "payment" | "history">("overview");
+  useEffect(() => {
+    setDetailTab("overview");
+    setDetailCampaign(null);
+    const id = detailAd?.campaignId;
+    if (!id) return;
+    let live = true;
+    getCampaign(id).then((c) => { if (live) setDetailCampaign(c); }).catch(() => {});
+    return () => { live = false; };
+  }, [detailAd]);
   const [editingId, setEditingId] = useState<number | "new" | null>(null);
   const [form, setForm] = useState<AdBannerInput>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
@@ -345,9 +377,10 @@ export default function AdCardsPage() {
         <TopHeader onLogout={() => router.push("/")} />
         <main className="flex-1 bg-[#F7F2FB] px-5 pb-10 pt-10 overflow-y-auto">
           <div className="w-full space-y-6">
+            <BannerAdsSwitch current="cards" />
             <div className="bg-white rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.08)] px-8 py-6 flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h1 className="text-3xl font-bold text-[#2D0066]">Landing Page Ad Cards</h1>
+                <h1 className="text-3xl font-bold text-[#2D0066]">Banner Ads</h1>
                 <p className="text-gray-500 text-sm mt-1">
                   Cards scroll across the storefront home page, lowest order first. Changes show within about 30 seconds.
                 </p>
@@ -375,6 +408,131 @@ export default function AdCardsPage() {
 
             {(
               <>
+                {detailAd && (
+                  <Modal onClose={() => setDetailAd(null)} compact>
+                    <div className="flex items-start gap-3 pr-12">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={resolveImage(detailAd.imageUrl)}
+                        alt={detailAd.altText || detailAd.title}
+                        onClick={() => setZoomSrc(resolveImage(detailAd.imageUrl))}
+                        title="Click to enlarge"
+                        style={{ width: 112, height: 72, objectFit: "cover", cursor: "zoom-in", flexShrink: 0 }}
+                        className="rounded-xl ring-1 ring-black/5"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-base font-bold leading-tight text-[#4B0082]" title={detailAd.title}>{detailAd.title}</p>
+                        {detailAd.subtitle && <p className="truncate text-xs text-gray-500" title={detailAd.subtitle}>{detailAd.subtitle}</p>}
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${detailAd.active !== false ? (STATUS_STYLE[detailAd.displayStatus ?? "LIVE"] ?? "bg-green-100 text-green-700") : STATUS_STYLE.HIDDEN}`}>{detailAd.active !== false ? (detailAd.displayStatus ?? "Active") : "Hidden"}</span>
+                          {detailAd.campaignId && <span className="rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-bold uppercase text-[#4B0082]">Sponsored</span>}
+                          {detailAd.badgeText && <span className="rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-bold uppercase text-[#4B0082]">{detailAd.badgeText}</span>}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 grid gap-2 text-center" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+                      {[["Clicks", String(detailAd.clickCount ?? 0)], ["Views", String(detailAd.impressionCount ?? 0)], ["Click rate", ctrText(detailAd)]].map(([k, v]) => (
+                        <div key={k} className="rounded-xl bg-purple-50/60 px-2 py-1.5">
+                          <p className="text-[10px] uppercase tracking-wide text-purple-400">{k}</p>
+                          <p className="text-sm font-bold text-[#4B0082]">{v}</p>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="mt-3 flex gap-5 border-b border-gray-200" role="tablist">
+                      {([
+                        ["overview", "Overview"],
+                        ...(detailAd.campaignId ? [["campaign", "Campaign"], ["payment", "Payment"], ["history", `History (${detailCampaign?.events?.length ?? 0})`]] : []),
+                      ] as [string, string][]).map(([key, label]) => (
+                        <button key={key} type="button" role="tab" aria-selected={detailTab === key} onClick={() => setDetailTab(key as typeof detailTab)}
+                          className={`-mb-px border-b-2 py-2 text-xs font-semibold ${detailTab === key ? "border-[#4B0082] text-[#4B0082]" : "border-transparent text-gray-500 hover:text-gray-800"}`}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="mt-3 text-xs" style={{ minHeight: 200, maxHeight: "42vh", overflowY: "auto" }}>
+                      {detailTab !== "overview" && !detailCampaign ? (
+                        <p className="py-6 text-center text-gray-400">Loading...</p>
+                      ) : detailTab === "history" && detailCampaign ? (
+                        detailCampaign.events?.length ? (
+                          <ol className="relative" style={{ paddingLeft: 22 }}>
+                            <span aria-hidden style={{ position: "absolute", left: 5, top: 8, bottom: 8, width: 2, background: "#e9d5ff" }} />
+                            {[...detailCampaign.events].reverse().map((e, i) => {
+                              const pill = (t: string) => <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${CAMPAIGN_PILL[t] ?? "bg-gray-100 text-gray-600"}`}>{t.replace("_", " ")}</span>;
+                              return (
+                                <li key={i} className="relative" style={{ paddingBottom: 10 }}>
+                                  <span aria-hidden style={{ position: "absolute", left: -22, top: 10, width: 12, height: 12, borderRadius: 999, background: i === 0 ? "#7c3aed" : "#fff", border: "2px solid #7c3aed" }} />
+                                  <div className="rounded-xl border border-gray-100 bg-white px-3 py-2 shadow-sm">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {e.fromStatus && <>{pill(e.fromStatus)}<span className="text-gray-400">→</span></>}
+                                      {e.toStatus ? pill(e.toStatus) : <span className="text-gray-400">-</span>}
+                                      <span className="ml-auto text-[10px] text-gray-400">{whenFull(e.at)}</span>
+                                    </div>
+                                    {e.note && <p className="mt-1 break-words text-[11px] leading-4 text-gray-700">{e.note}</p>}
+                                    <p className="mt-0.5 text-[10px] text-gray-400">by {e.actor}</p>
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ol>
+                        ) : <p className="py-6 text-center text-gray-400">No history yet.</p>
+                      ) : (
+                        <dl className="grid rounded-xl border border-gray-100" style={{ gridTemplateColumns: "1fr 1fr" }}>
+                          {(detailTab === "campaign" && detailCampaign ? [
+                            ["Seller", detailCampaign.sellerName],
+                            ["Slot", `${detailCampaign.slotName} (${detailCampaign.slotCode})`],
+                            ["Booked", `${detailCampaign.startDate} → ${detailCampaign.endDate}`],
+                            ["Days", String(detailCampaign.days)],
+                            ["Price per day", money(detailCampaign.pricePerDay)],
+                            ["Amount", money(detailCampaign.amount)],
+                            ["GST", `${detailCampaign.gstPercent}% · ${money(detailCampaign.gstAmount)}`],
+                            ["Total", money(detailCampaign.totalAmount)],
+                            ["Campaign status", detailCampaign.status.replace("_", " ")],
+                            ["Requested on", whenFull(detailCampaign.createdAt)],
+                            ["Admin note", detailCampaign.adminNote || "-"],
+                            ["Rejection reason", detailCampaign.rejectionReason || "-"],
+                          ] : detailTab === "payment" && detailCampaign ? [
+                            ["Payment status", detailCampaign.paymentStatus.replace("_", " ")],
+                            ["Method", detailCampaign.paymentMethod ?? "-"],
+                            ["Reference", detailCampaign.paymentReference ?? "-"],
+                            ["Amount received", money(detailCampaign.paidAmount ?? detailCampaign.totalAmount)],
+                            ["Total (incl. GST)", money(detailCampaign.totalAmount)],
+                            ["Paid on", whenFull(detailCampaign.paidAt)],
+                            ["Refund", detailCampaign.refundAmount ? `${money(detailCampaign.refundAmount)} ${detailCampaign.refundSettledAt ? "(paid)" : "(due)"}` : "-"],
+                            ["Refund reference", detailCampaign.refundReference ?? "-"],
+                          ] : [
+                            ["Button text", detailAd.buttonText || "-"],
+                            ["Display order", String(detailAd.displayOrder ?? "-")],
+                            ["Product ID", detailAd.productId || "-"],
+                            ["Link URL", detailAd.linkUrl || detailAd.targetUrl || "-"],
+                            ["Opens in new tab", detailAd.openInNewTab ? "Yes" : "No"],
+                            ["Image description", detailAd.altText || "-"],
+                            ["Show from", detailAd.startAt ? formatWhen(detailAd.startAt) : "Always"],
+                            ["Show until", detailAd.endAt ? formatWhen(detailAd.endAt) : "Always"],
+                          ]).map(([k, v], i) => (
+                            <div key={k} className={`min-w-0 border-gray-100 px-3 py-1.5 ${i > 1 ? "border-t" : ""} ${i % 2 === 1 ? "border-l" : ""}`}>
+                              <dt className="text-[10px] uppercase tracking-wide text-gray-400">{k}</dt>
+                              <dd className="break-words font-medium text-gray-900">{v}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      )}
+                    </div>
+
+                    <div className="mt-3 flex justify-end gap-2">
+                      <button type="button" onClick={() => { const a = detailAd; setDetailAd(null); void startEdit(a); }} className="rounded-xl bg-gradient-to-br from-[#6b21a8] to-[#7c3aed] px-5 py-1.5 text-xs font-semibold text-white">Edit</button>
+                      <button type="button" onClick={() => setDetailAd(null)} className="rounded-xl border border-gray-200 bg-white px-4 py-1.5 text-xs text-gray-700 hover:bg-gray-50">Close</button>
+                    </div>
+                  </Modal>
+                )}
+                {zoomSrc && (
+                  <Modal onClose={() => setZoomSrc(null)} wide z="z-[60]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={zoomSrc} alt="" style={{ maxHeight: "75vh", maxWidth: "100%", width: "auto", objectFit: "contain" }} className="mx-auto rounded-xl" />
+                  </Modal>
+                )}
                 {editingId !== null && (
                   <Modal onClose={() => { setEditingId(null); setPaid(null); }} wide>
                   {paid && (
@@ -530,9 +688,12 @@ export default function AdCardsPage() {
                       </div>
                     </div>
 
-                    <div className="lg:sticky lg:top-0 lg:self-start">
+                    <div className="lg:sticky lg:top-0 lg:self-start" style={{ paddingTop: 44 }}>
                       <p className={lbl}>Preview</p>
-                      <div className="relative h-36 w-[280px] overflow-hidden rounded-2xl bg-gradient-to-br from-[#4B0082] to-[#7c3aed] shadow ring-1 ring-black/5">
+                      <div
+                        onClick={() => form.imageUrl && setZoomSrc(resolveImage(form.imageUrl))}
+                        title={form.imageUrl ? "Click to enlarge" : undefined}
+                        className={`relative h-36 w-[280px] overflow-hidden rounded-2xl bg-gradient-to-br from-[#4B0082] to-[#7c3aed] shadow ring-1 ring-black/5 ${form.imageUrl ? "cursor-zoom-in" : ""}`}>
                         {form.imageUrl && (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={resolveImage(form.imageUrl)} alt="" className="absolute inset-0 h-full w-full object-cover" />
@@ -649,6 +810,7 @@ export default function AdCardsPage() {
                             return (
                               <tr
                                 key={ad.id}
+                                onClick={(e) => { if (!(e.target as HTMLElement).closest("button,input,a,[draggable=true]")) setDetailAd(ad); }}
                                 onDragOver={(e) => { if (dragId !== null && dragId !== ad.id) { e.preventDefault(); setOverId(ad.id); } }}
                                 onDrop={(e) => {
                                   e.preventDefault();
@@ -657,7 +819,7 @@ export default function AdCardsPage() {
                                   setOverId(null);
                                   if (dragged) void moveTo(dragged, ads.indexOf(ad) + 1);
                                 }}
-                                className={`hover:bg-purple-50/40 ${dragId === ad.id ? "opacity-40" : ""} ${overId === ad.id && dragId !== null ? (ads.findIndex((x) => x.id === dragId) > ads.indexOf(ad) ? "shadow-[inset_0_3px_0_0_#7c3aed]" : "shadow-[inset_0_-3px_0_0_#7c3aed]") : ""}`}
+                                className={`cursor-pointer hover:bg-purple-50/40 ${dragId === ad.id ? "opacity-40" : ""} ${overId === ad.id && dragId !== null ? (ads.findIndex((x) => x.id === dragId) > ads.indexOf(ad) ? "shadow-[inset_0_3px_0_0_#7c3aed]" : "shadow-[inset_0_-3px_0_0_#7c3aed]") : ""}`}
                               >
                                 <td className="px-4 py-3 font-semibold text-gray-700">
                                   <div className="flex items-center gap-2">
@@ -687,7 +849,7 @@ export default function AdCardsPage() {
                                 </td>
                                 <td className="px-4 py-3">
                                   <div className="flex items-center gap-3">
-                                    <div className={`relative h-14 w-28 shrink-0 overflow-hidden rounded-lg bg-gray-100 ring-1 ring-gray-200 ${live ? "" : "grayscale opacity-70"}`}>
+                                    <div onClick={(e) => { e.stopPropagation(); setZoomSrc(resolveImage(ad.imageUrl)); }} title="Click to enlarge" className={`relative h-14 w-28 shrink-0 cursor-zoom-in overflow-hidden rounded-lg bg-gray-100 ring-1 ring-gray-200 ${live ? "" : "grayscale opacity-70"}`}>
                                       {/* eslint-disable-next-line @next/next/no-img-element */}
                                       <img src={resolveImage(ad.imageUrl)} alt="" className="absolute inset-0 h-full w-full object-cover" />
                                     </div>
@@ -711,7 +873,7 @@ export default function AdCardsPage() {
                                     "Always"
                                   )}
                                 </td>
-                                <td className="px-4 py-3 text-right text-gray-700"><p className="font-semibold">{ad.clickCount ?? 0}</p><p className="text-[10px] text-gray-400">{ad.impressionCount ?? 0} views{ad.ctr != null ? ` · ${ad.ctr}%` : ""}</p></td>
+                                <td className="px-4 py-3 text-right text-gray-700"><p className="font-semibold">{ad.clickCount ?? 0}</p><p className="text-[10px] text-gray-400">{ad.impressionCount ?? 0} views{(ad.impressionCount ?? 0) > 0 ? ` · ${ctrText(ad)}` : ""}</p></td>
                                 <td className="px-4 py-3">
                                   <button
                                     type="button"

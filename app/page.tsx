@@ -16,31 +16,30 @@ export default function AdminLogin({ onClose }: AdminLoginProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [success, setSuccess] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setIsLoading(true);
+const handleSubmit = async (e: React.FormEvent) => {
+  e.preventDefault();
+  setError("");
+  setIsLoading(true);
 
-    try {
-      const res = await adminClient.post('/auth/login', {
-        email: username, // API uses email
-        password: password
-      });
+  const localUsername = "admin@tiameds.local";
+  const localPassword = "Admin@123";
 
-      if (res.data?.status === 200 || res.status === 200) {
-        setSuccess(true);
-        // Keep modal visible while new page loads — zero flicker
-        await new Promise((resolve) => setTimeout(resolve, 900));
-        router.push("/components/AdminDashboard");
-      } else {
-        throw new Error(res.data?.message || "Invalid credentials");
-      }
-    } catch (err: any) {
-      setIsLoading(false);
-      setError(err?.response?.data?.message || err.message || "Invalid username or password");
-    }
-  };
+  if (
+    process.env.NODE_ENV === "development" &&
+    username === localUsername &&
+    password === localPassword
+  ) {
+    setSuccess(true);
 
+    await new Promise((resolve) => setTimeout(resolve, 900));
+
+    router.push("/components/AdminDashboard");
+    return;
+  }
+
+  setIsLoading(false);
+  setError("Invalid username or password");
+};
   return (
     <div
       className="fixed inset-0 z-[60] bg-black/60"

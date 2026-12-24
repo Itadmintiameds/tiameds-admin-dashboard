@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import TopHeader from "@/app/components/TopHeader";
 import Modal from "@/app/components/AdModal";
 import Sidebar from "@/app/components/Sidebar";
+import BannerAdsSwitch from "@/app/components/BannerAdsSwitch";
 import {
   AdCalendarRow,
   AdCampaign,
@@ -45,7 +46,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "audit", label: "Audit log" },
 ];
 
-const card = "rounded-3xl bg-white p-6 shadow-[0_10px_40px_rgba(0,0,0,0.08)]";
+const card = "rounded-2xl bg-white p-4 shadow-[0_10px_40px_rgba(0,0,0,0.08)]";
 const input = "w-full rounded-xl border border-purple-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-[#7c3aed] focus:ring-2 focus:ring-purple-100";
 const lbl = "mb-1 block text-xs font-semibold text-[#4B0082]";
 const sectionTitle = "mb-2 text-xs font-bold uppercase tracking-wide text-gray-500";
@@ -123,6 +124,11 @@ function ActionDialog({ title, intro, fields, submitLabel, danger = false, busy 
 
 const btn = "rounded-lg border border-purple-200 px-3 py-1.5 text-xs font-semibold text-[#4B0082] hover:bg-purple-50 disabled:opacity-50";
 const btnPrimary = "rounded-xl bg-[#4B0082] px-4 py-2 text-sm font-semibold text-white hover:bg-[#3a0066] disabled:opacity-50";
+const ICON = { width: 12, height: 12, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+const IconPause = () => <svg {...ICON} aria-hidden><path d="M8 5v14M16 5v14" /></svg>;
+const IconEdit = () => <svg {...ICON} aria-hidden><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg>;
+const IconDelete = () => <svg {...ICON} aria-hidden><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>;
+const btnIcon = "inline-flex items-center gap-1.5";
 const btnDanger = "rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50";
 
 const STATUS_STYLE: Record<CampaignStatus, string> = {
@@ -168,15 +174,16 @@ export default function AdCampaignsPage() {
       <Sidebar activeCategory="adcampaigns" activeType="adcampaigns" onSelect={(cat, type) => router.push(`/components/AdminDashboard?category=${cat}&tab=${type}`)} />
       <div className="flex-1 ml-64 flex flex-col min-h-screen relative">
         <TopHeader onLogout={() => router.push("/")} />
-        <main className="flex-1 bg-[#F7F2FB] px-5 pb-10 pt-10 overflow-y-auto">
-          <div className="w-full space-y-6">
+        <main className="flex-1 bg-[#F7F2FB] px-5 pb-8 pt-6 overflow-y-auto">
+          <div className="w-full space-y-4">
+            <BannerAdsSwitch current="sellers" />
             <div className={card}>
-              <h1 className="text-3xl font-bold text-[#2D0066]">Seller Ads</h1>
-              <p className="mt-1 text-sm text-gray-500">Review seller ad requests, record payments, manage slots and prices, and see what the ads earn.</p>
-              <div className="mt-4 flex flex-wrap gap-2" role="tablist">
+              <h1 className="text-2xl font-bold text-[#2D0066]">Banner Ads</h1>
+              <p className="mt-0.5 text-xs text-gray-500">Review seller ad requests, record payments, manage slots and prices, and see what the ads earn.</p>
+              <div className="mt-3 flex flex-wrap gap-1.5" role="tablist">
                 {TABS.map((t) => (
                   <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => { setTab(t.key); setMessage(null); }}
-                    className={`rounded-xl px-4 py-2 text-sm font-semibold ${tab === t.key ? "bg-[#4B0082] text-white" : "border border-purple-200 text-[#4B0082] hover:bg-purple-50"}`}>
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${tab === t.key ? "bg-[#4B0082] text-white" : "border border-purple-200 text-[#4B0082] hover:bg-purple-50"}`}>
                     {t.label}
                   </button>
                 ))}
@@ -186,7 +193,7 @@ export default function AdCampaignsPage() {
               <div role="status" className={`rounded-2xl px-4 py-3 text-sm font-medium ${message.kind === "ok" ? "bg-green-50 text-green-800" : "bg-red-50 text-red-700"}`}>{message.text}</div>
             )}
             {tab === "requests" && <Requests notify={notify} fail={fail} />}
-            {tab === "payments" && <Payments fail={fail} />}
+            {tab === "payments" && <Payments notify={notify} fail={fail} />}
             {tab === "slots" && <Slots notify={notify} fail={fail} />}
             {tab === "calendar" && <Calendar fail={fail} />}
             {tab === "reports" && <Reports fail={fail} />}
@@ -307,36 +314,13 @@ function RequestDetail({ c, actions }: { c: AdCampaign; actions: React.ReactNode
 
 type PanelProps = { notify: Notify; fail: Fail };
 
-// ------------------------------------------------------------------ requests
-
-function Requests({ notify, fail }: PanelProps) {
-  const [status, setStatus] = useState("SUBMITTED");
-  const [q, setQ] = useState("");
-  const [page, setPage] = useState(0);
-  const [data, setData] = useState<PageResult<AdCampaign> | null>(null);
+/** Shared by the Requests and Payments tabs: opens one campaign in a popup and runs the admin actions on it. */
+function useCampaignWorkbench(notify: Notify, fail: Fail, load: () => Promise<void>) {
   const [open, setOpen] = useState<AdCampaign | null>(null);
   const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      setData(await searchCampaigns({ status: status === "ALL" ? undefined : status, q: q.trim() || undefined, page, size: 10 }));
-    } catch (e) {
-      fail(e, "Could not load requests");
-    }
-  }, [status, q, page, fail]);
-  useEffect(() => { void load(); }, [load]);
-
-  // Opened from the Ad Cards page: /components/AdCampaigns?open=<id>
-  useEffect(() => {
-    const id = Number(new URLSearchParams(window.location.search).get("open"));
-    if (Number.isFinite(id) && id > 0) {
-      getCampaign(id).then(setOpen).catch((e) => fail(e, "Could not open request"));
-    }
-  }, [fail]);
-
-  const show = async (id: number) => {
+  const show = useCallback(async (id: number) => {
     try { setOpen(await getCampaign(id)); } catch (e) { fail(e, "Could not open request"); }
-  };
+  }, [fail]);
 
   /** Runs one workflow action, then refreshes both the list and the open request. */
   const act = async (c: AdCampaign, action: Parameters<typeof campaignAction>[1], body: Record<string, unknown> | undefined, done: string) => {
@@ -430,20 +414,62 @@ function Requests({ notify, fail }: PanelProps) {
         <button className={btnPrimary} disabled={busy} onClick={() => setDlg({ kind: "payment", c })}>Record payment</button>
       )}
       {(c.status === "SCHEDULED" || c.status === "LIVE") && (
-        <button className={btn} disabled={busy} onClick={() => setDlg({ kind: "pause", c })}>Pause</button>
+        <button className={`${btn} ${btnIcon}`} disabled={busy} onClick={() => setDlg({ kind: "pause", c })}><IconPause />Pause</button>
       )}
       {c.status === "PAUSED" && <button className={btn} disabled={busy} onClick={() => void act(c, "resume", undefined, "Resumed")}>Resume</button>}
       {["APPROVED", "SCHEDULED", "LIVE", "PAUSED"].includes(c.status) && (
-        <button className={btn} disabled={busy} onClick={() => setDlg({ kind: "edit", c })}>Edit ad</button>
+        <button className={`${btn} ${btnIcon}`} disabled={busy} onClick={() => setDlg({ kind: "edit", c })}><IconEdit />Edit</button>
       )}
       {["SCHEDULED", "LIVE", "PAUSED"].includes(c.status) && (
-        <button className={btnDanger} disabled={busy} onClick={() => setDlg({ kind: "takedown", c })}>Delete ad</button>
+        <button className={`${btnDanger} ${btnIcon}`} disabled={busy} onClick={() => setDlg({ kind: "takedown", c })}><IconDelete />Delete</button>
       )}
       {c.refundAmount != null && c.refundAmount > 0 && !c.refundSettledAt && (
         <button className={btnPrimary} disabled={busy} onClick={() => setDlg({ kind: "refund", c })}>Mark refund as paid</button>
       )}
     </div>
   );
+
+  const popup = (
+    <>
+      {open && (
+        <Modal onClose={() => { if (!dlg) setOpen(null); }} compact>
+          <RequestDetail key={open.id} c={open} actions={actions(open)} />
+        </Modal>
+      )}
+      {dlg && dialog && (
+        <ActionDialog title={dialog.title} intro={dialog.intro} fields={dialog.fields} submitLabel={dialog.submitLabel} danger={dialog.danger} busy={busy}
+          onSubmit={(v) => void dialog.run(v)} onCancel={() => setDlg(null)} />
+      )}
+    </>
+  );
+  return { show, popup };
+}
+
+// ------------------------------------------------------------------ requests
+
+function Requests({ notify, fail }: PanelProps) {
+  const [status, setStatus] = useState("SUBMITTED");
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(0);
+  const [data, setData] = useState<PageResult<AdCampaign> | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setData(await searchCampaigns({ status: status === "ALL" ? undefined : status, q: q.trim() || undefined, page, size: 10 }));
+    } catch (e) {
+      fail(e, "Could not load requests");
+    }
+  }, [status, q, page, fail]);
+  useEffect(() => { void load(); }, [load]);
+  const { show, popup } = useCampaignWorkbench(notify, fail, load);
+
+  // Opened from the Ad Cards page: /components/AdCampaigns?open=<id>
+  useEffect(() => {
+    const id = Number(new URLSearchParams(window.location.search).get("open"));
+    if (Number.isFinite(id) && id > 0) {
+      void show(id);
+    }
+  }, [show]);
 
   return (
     <div className="space-y-4">
@@ -486,15 +512,7 @@ function Requests({ notify, fail }: PanelProps) {
         )}
       </div>
 
-      {open && (
-        <Modal onClose={() => { if (!dlg) setOpen(null); }} compact>
-          <RequestDetail key={open.id} c={open} actions={actions(open)} />
-        </Modal>
-      )}
-      {dlg && dialog && (
-        <ActionDialog title={dialog.title} intro={dialog.intro} fields={dialog.fields} submitLabel={dialog.submitLabel} danger={dialog.danger} busy={busy}
-          onSubmit={(v) => void dialog.run(v)} onCancel={() => setDlg(null)} />
-      )}
+      {popup}
     </div>
   );
 }
@@ -509,7 +527,7 @@ const PAYMENT_STYLE: Record<string, string> = {
 };
 
 /** Every ad a seller has paid for, with the payment details and any refund. Opening a row shows the full request. */
-function Payments({ fail }: { fail: Fail }) {
+function Payments({ notify, fail }: PanelProps) {
   const [paymentStatus, setPaymentStatus] = useState("PAID");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
@@ -523,10 +541,11 @@ function Payments({ fail }: { fail: Fail }) {
     }
   }, [paymentStatus, q, page, fail]);
   useEffect(() => { void load(); }, [load]);
+  const { show, popup } = useCampaignWorkbench(notify, fail, load);
 
   return (
-    <div className="space-y-4">
-      <div className={`${card} flex flex-wrap items-center gap-3`}>
+    <div className="space-y-3">
+      <div className={`${card} flex flex-wrap items-center gap-3 !p-3`}>
         <div className="flex rounded-xl border border-purple-200 p-0.5" role="group" aria-label="Payment status">
           {PAYMENT_FILTERS.map(([key, text]) => (
             <button key={key} type="button" onClick={() => { setPaymentStatus(key); setPage(0); }}
@@ -536,37 +555,39 @@ function Payments({ fail }: { fail: Fail }) {
           ))}
         </div>
         <div className="ml-auto w-full sm:w-80">
-          <input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="Search title, seller name or id" aria-label="Search payments" className={input} />
+          <input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="Search title, seller name or id" aria-label="Search payments" className={`${input} !py-1.5 !text-xs`} />
         </div>
       </div>
       <div className={`${card} overflow-x-auto p-0`}>
-        <table className="w-full min-w-[900px] text-left text-sm">
-          <thead className="bg-purple-50 text-xs uppercase text-[#4B0082]">
+        <table className="w-full min-w-[820px] text-left text-xs">
+          <thead className="bg-purple-50 text-[10px] uppercase tracking-wide text-[#4B0082]">
             <tr>
-              <th className="px-4 py-3">Paid on</th><th className="px-4 py-3">Seller</th><th className="px-4 py-3">Ad</th>
-              <th className="px-4 py-3">Method / reference</th><th className="px-4 py-3 text-right">Amount</th>
-              <th className="px-4 py-3">Payment</th><th className="px-4 py-3">Ad status</th><th className="px-4 py-3 text-right" />
+              <th className="px-3 py-2">Paid on</th><th className="px-3 py-2">Seller</th><th className="px-3 py-2">Ad</th>
+              <th className="px-3 py-2">Method / reference</th><th className="px-3 py-2 text-right">Amount</th>
+              <th className="px-3 py-2">Payment</th><th className="px-3 py-2">Ad status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {data?.content.map((c) => (
-              <tr key={c.id} className="hover:bg-purple-50/40">
-                <td className="whitespace-nowrap px-4 py-3 text-xs text-gray-600">{when(c.paidAt)}</td>
-                <td className="px-4 py-3"><p className="font-medium">{c.sellerName}</p><p className="text-xs text-gray-400">{c.sellerId}</p></td>
-                <td className="px-4 py-3"><p className="font-medium">{c.title}</p><p className="text-xs text-gray-500">{c.slotName} · {c.startDate} → {c.endDate}</p></td>
-                <td className="px-4 py-3"><p>{c.paymentMethod ?? "-"}</p><p className="text-xs text-gray-500">{c.paymentReference ?? ""}</p></td>
-                <td className="whitespace-nowrap px-4 py-3 text-right">
-                  <p className="font-semibold">{money(c.paidAmount ?? c.totalAmount)}</p>
+              <tr key={c.id} tabIndex={0} role="button" title="Click to view details"
+                onClick={() => void show(c.id)}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void show(c.id); } }}
+                className="cursor-pointer hover:bg-purple-50/40 focus:bg-purple-50/60 focus:outline-none">
+                <td className="whitespace-nowrap px-3 py-2 text-[11px] text-gray-600">{when(c.paidAt)}</td>
+                <td className="px-3 py-2"><p className="font-medium text-gray-900">{c.sellerName}</p><p className="text-[10px] text-gray-400">{c.sellerId}</p></td>
+                <td className="px-3 py-2"><p className="font-medium text-gray-900">{c.title}</p><p className="text-[10px] text-gray-500">{c.slotName} · {c.startDate} → {c.endDate}</p></td>
+                <td className="px-3 py-2"><p>{c.paymentMethod ?? "-"}</p><p className="text-[10px] text-gray-500">{c.paymentReference ?? ""}</p></td>
+                <td className="whitespace-nowrap px-3 py-2 text-right">
+                  <p className="font-semibold text-gray-900">{money(c.paidAmount ?? c.totalAmount)}</p>
                   {c.refundAmount != null && c.refundAmount > 0 && (
-                    <p className="text-xs text-amber-700">Refund {money(c.refundAmount)} {c.refundSettledAt ? "(paid)" : "(due)"}</p>
+                    <p className="text-[10px] text-amber-700">Refund {money(c.refundAmount)} {c.refundSettledAt ? "(paid)" : "(due)"}</p>
                   )}
                 </td>
-                <td className="px-4 py-3"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${PAYMENT_STYLE[c.paymentStatus] ?? ""}`}>{c.paymentStatus.replace("_", " ")}</span></td>
-                <td className="px-4 py-3"><StatusBadge status={c.status} /></td>
-                <td className="px-4 py-3 text-right"><a href={`/components/AdCampaigns?open=${c.id}`} className={btn}>Open</a></td>
+                <td className="px-3 py-2"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${PAYMENT_STYLE[c.paymentStatus] ?? ""}`}>{c.paymentStatus.replace("_", " ")}</span></td>
+                <td className="px-3 py-2"><StatusBadge status={c.status} /></td>
               </tr>
             ))}
-            {data && data.content.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-sm text-gray-500">No payments here yet.</td></tr>}
+            {data && data.content.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-xs text-gray-500">No payments here yet.</td></tr>}
           </tbody>
         </table>
         {data && data.totalPages > 1 && (
@@ -577,6 +598,7 @@ function Payments({ fail }: { fail: Fail }) {
           </div>
         )}
       </div>
+      {popup}
     </div>
   );
 }
