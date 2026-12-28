@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Image from "next/image";
 import { useState } from "react";
-import { FiHome, FiChevronDown, FiChevronRight, FiPieChart } from "react-icons/fi";
+import { FiHome, FiChevronDown, FiChevronRight, FiPieChart, FiTag } from "react-icons/fi";
 
 type SidebarProps = {
   activeCategory?: string;
@@ -14,6 +14,7 @@ type SidebarProps = {
 
 export default function Sidebar({ activeCategory, activeType, onSelect }: SidebarProps) {
   const pathname = usePathname();
+  const [promotionsOpen, setPromotionsOpen] = useState(() => ["promotions", "adcards", "adcampaigns"].includes(activeCategory ?? ""));
   const [requestsOpen, setRequestsOpen] = useState(true);
   const [updatesOpen, setUpdatesOpen] = useState(true);
   const [migrationOpen, setMigrationOpen] = useState(true);
@@ -28,6 +29,17 @@ export default function Sidebar({ activeCategory, activeType, onSelect }: Sideba
   const migrationItems = [
     { key: "pharma", label: "Pharmacy" },
   ];
+
+  // Each entry names the activeCategory / activeType its page passes in.
+  const promotionItems = [
+    { label: "Overview", href: "/components/Promotions?tab=overview", category: "promotions", type: "overview" },
+    { label: "Banner Ads", href: "/components/AdCards", category: "adcards", also: "adcampaigns" },
+    { label: "Featured Products", href: "/components/Promotions?tab=featured", category: "promotions", type: "featured" },
+    { label: "Deals of the Day", href: "/components/Promotions?tab=deals", category: "promotions", type: "deals" },
+    { label: "Featured Brands", href: "/components/Promotions?tab=brands", category: "promotions", type: "brands" },
+    { label: "Trending Products", href: "/components/Promotions?tab=trending", category: "promotions", type: "trending" },
+  ];
+  const inPromotions = promotionItems.some((item) => item.category === activeCategory || item.also === activeCategory);
 
   const handleSelect = (category: string, type: string) => {
     if (onSelect) {
@@ -55,6 +67,42 @@ export default function Sidebar({ activeCategory, activeType, onSelect }: Sideba
             <FiPieChart className="text-lg mr-2" />
             <span>Admin Insights</span>
           </Link>
+          {/* Promotions Section */}
+          <div className="mb-4">
+            <button
+              type="button"
+              aria-expanded={promotionsOpen}
+              onClick={() => setPromotionsOpen(!promotionsOpen)}
+              className={`w-full flex items-center justify-between px-2 py-2 text-sm font-medium rounded-md transition-colors ${inPromotions ? "text-[#4B0082]" : "text-gray-700 hover:text-[#4B0082] hover:bg-gray-50"}`}
+            >
+              <span className="flex items-center">
+                <FiTag className="text-lg mr-2" />
+                Promotions
+              </span>
+              {promotionsOpen ? <FiChevronDown /> : <FiChevronRight />}
+            </button>
+
+            {promotionsOpen && (
+              <div className="ml-4 mt-1 space-y-1 border-l-2 border-gray-100 pl-2">
+                {promotionItems.map((item) => {
+                  const isActive = item.also === activeCategory || (activeCategory === item.category && (!item.type || activeType === item.type));
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={`block px-3 py-2 text-sm rounded-md transition-colors ${
+                        isActive
+                          ? "bg-purple-50 text-[#4B0082] font-semibold"
+                          : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                      }`}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           {/* Profile Requests Section */}
           <div className="mb-4">
